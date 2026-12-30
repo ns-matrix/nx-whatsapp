@@ -105,3 +105,49 @@ body,#root{margin:0!important;padding:0!important;max-width:none!important;overf
 #nx .guide strong{font-size:16px}
 @media(max-height:800px){#nx.welcome{padding:15px}#nx .guide .line{padding:11px 0}#nx .guide p{font-size:14px}#nx .intro{padding:26px}}
 #nx .flow{cursor:grab;padding:14px;background:radial-gradient(#e4eaf4 1px,transparent 1px) 0 0/13px 13px}
+#nx .count{margin-left:8px;min-width:19px;background:#0959bd;color:white;display:inline-grid;place-items:center;border-radius:14px;padding:2px 5px;font-size:11px}
+#nx main.inboxMain{padding:0;gap:0;overflow:hidden}
+#nx .inboxMain header{display:none}
+#nx .inboxMain [role]{margin:0;padding:6px 14px;border-radius:0;max-height:75px;overflow:auto}
+#nx .inbox4{display:grid;flex:1;min-height:0;grid-template-columns:clamp(260px,25vw,410px) minmax(0,1fr);background:white}
+#nx .roster,#nx .conversation{display:flex;flex-direction:column;min-height:0}
+#nx .roster{padding-top:18px;border-right:1px solid #dedfe3}
+#nx .roster h2{padding:0 16px;font-size:21px}
+#nx .roster .tabs{display:flex;padding:8px 12px 12px;gap:6px}
+#nx .tabs button,#nx .conversation .tools button,#nx .conversation .tools select{border-radius:30px;background:#f2f4f7;color:#384456;font-size:12px;padding:7px 9px}
+#nx .tabs button.on{background:#deedff;color:#034c9f}
+#nx .scroll{overflow:auto}
+#nx .scroll>p{padding:16px}
+#nx .threadLink{width:100%;border-radius:0;border-bottom:1px solid #eef1f4;text-align:left;padding:15px 13px}
+#nx .threadLink small,#nx .threadLink strong,#nx .peer small{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#nx .threadLink strong{font-weight:600;color:#162339}
+#nx .threadLink small{font-weight:400;margin-top:4px;font-size:12px}
+#nx .threadLink>div:last-child{text-align:right;flex:none}
+#nx .initial{display:inline-grid;place-items:center;border-radius:50%;width:40px;height:40px;background:#eaf3fe;color:#145098;flex:none}
+#nx .peer{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #e7e8e9}
+#nx .peer button{font-size:13px;padding:9px 14px}
+#nx .conversation .thread{flex:1;overflow:auto;min-height:80px;background:#efede6;padding:22px clamp(16px,3vw,60px)}
+#nx .conversation .thread>div{background:white;padding:12px 16px;border-radius:5px 16px 16px 16px;box-shadow:0 1px 2px #14203318;width:fit-content;max-width:82%;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 12px}
+#nx .conversation .thread .out{background:#dcfbd7;border-radius:16px 5px 16px 16px;margin-left:auto}
+#nx .conversation .thread small{font-size:11px;text-align:right}
+#nx .conversation .thread:empty:after{display:block;content:"Start a conversation below";text-align:center;margin-top:20vh;color:#606766}
+#nx .customer,#nx .pending{max-height:27vh;overflow:auto;padding:10px 16px;border-bottom:1px solid #ebeff5}
+#nx .customer input,#nx .customer select{font-size:13px;padding:6px}
+#nx .pending .task small{color:#125caa;font-weight:600}
+#nx .pending .task{padding:4px 0}
+#nx .composer .tools{margin:8px 14px;gap:4px}
+#nx .composer .peer{padding-top:2px}
+#nx .composer textarea{min-height:44px;max-height:100px;flex:1;resize:none;border-radius:16px}
+#nx label.clip{margin:0;padding:10px;cursor:pointer;border:none}
+#nx .emptyChat{margin:auto;text-align:center}
+#nx .emptyChat h2{justify-content:center}
+#nx .studio{display:grid;grid-template-columns:minmax(0,1fr) 250px;border:1px solid #dfe5ed;border-radius:16px;overflow:hidden;margin:16px 0}
+#nx .board{overflow:auto;height:490px;background:radial-gradient(#d2deef 1px,transparent 1px) 0 0/17px 17px,#f7fafe}
+#nx .node{width:200px;position:absolute;background:white;display:block;text-align:left;border:1px solid #cddbea;box-shadow:0 4px 12px #22487712;touch-action:none;cursor:grab}
+#nx .node small{color:#0753aa;font-size:11px;line-height:1.6}
+#nx .node.chosen{border-color:#0d63ca;box-shadow:0 0 0 3px #167aff22}
+#nx .inspector{padding:14px;border-left:1px solid #dfe5ed;max-height:490px;overflow:auto}
+#nx .inspector input,#nx .inspector select{max-width:100%;padding:6px}
+#nx .agent{background:#f6f8fb;border:1px solid #e1e9f4;border-radius:15px;margin-top:14px;padding:16px}
+#nx .agent textarea{margin-top:10px}
+@media(max-width:1150px){#nx:has(.inboxMain) aside{width:188px}#nx .inbox4{grid-template-columns:245px minmax(0,1fr)}#nx .inbox4 .peer{padding:8px}#nx .peer button{padding:8px}#nx .composer .tools{margin:4px}}

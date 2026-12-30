@@ -4,6 +4,7 @@ const {pathToFileURL}=require('node:url')
 const origin=pathToFileURL(path.join(__dirname,'../frontend/nx-dist/index.html')).href
 let win
 const media=new Map()
+const permits=require('./permissions.cjs')()
 const connections=new Map()
 function notify(data){if(win&&!win.isDestroyed()&&win.webContents.getURL()===origin)win.webContents.send('nx:event',data)}
 function stop(id){
@@ -56,6 +57,8 @@ async function connect(id){
           media.set(uid,{m,audio:attachment==='voice'})
           if(media.size>40)media.delete(media.keys().next().value)
         }
+        if(body&&/^(stop|unsubscribe|opt out|cancel subscription|बंद)[.!\s]*$/i.test(body.trim()))permits.cancel(id+'/'+jid)
+        if(body)permits.remember(id+'/'+jid,uid)
         if(body)notify({id,jid,body,name:m.pushName||jid.split('@')[0],uid,attachment})
       }
     })
@@ -67,14 +70,28 @@ function handler(name,fn){
     return fn(...args)
   })
 }
-let store,live=false,sending=false
+let store,live=false,sending=false,restoring=false
 const {dialog}=require('electron')
 const data=()=>JSON.parse(store.read()||'{}')
 ipcMain.on('nx:read',event=>{
  if(event.sender!==win.webContents||event.senderFrame?.url!==origin){event.returnValue=null;return}
- event.returnValue=store.read()||null
+ restoring=false;event.returnValue=store.read()||null
 })
-handler('nx:write',s=>store.write(s))
+handler('nx:page',require('./page.cjs'))
+handler('nx:backups',()=>store.backups())
+handler('nx:backup',()=>store.backup())
+handler('nx:restore',async id=>{
+ if(live||sending||connections.size)throw Error('Return to protected mode and disconnect all numbers first.')
+ const result=await dialog.showMessageBox(win,{type:'warning',message:'Restore this local snapshot?',detail:'Current data will be backed up. Consent will reset, jobs will pause and pending drafts will clear. Existing opt-outs are retained.',buttons:['Cancel','Restore'],defaultId:0,cancelId:0})
+ if(!result.response||live||sending||connections.size)return false
+ store.restore(id)
+ restoring=true
+ return true
+})
+handler('nx:proposals',()=>data().mcp&&data().mcpDrafts?store.proposals():[])
+handler('nx:dismiss',id=>store.dismiss(id))
+handler('nx:health',()=>store.health())
+handler('nx:write',s=>{if(!restoring)store.write(s)})
 handler('nx:groups',async id=>{
  const device=connections.get(id)?.socket
  if(!device)throw Error('Connect a number first')
@@ -82,8 +99,9 @@ handler('nx:groups',async id=>{
 })
 handler('nx:live',async enabled=>{
  live=false
+ permits.reset()
  if(enabled&&data().accepted){
-  const answer=await dialog.showMessageBox(win,{type:'warning',message:'Enable individually confirmed WhatsApp sends and Meta publishing until you close this window?',detail:'Only reach people who have agreed. Every message requires your approval.',buttons:['Keep protected','Enable live review'],defaultId:0,cancelId:0})
+  const answer=await dialog.showMessageBox(win,{type:'warning',message:'Enable individually confirmed WhatsApp sends and Meta publishing until you close this window?',detail:'Only reach people who have agreed. Additional one-hour permissions require separate approval.',buttons:['Keep protected','Enable live review'],defaultId:0,cancelId:0})
   live=answer.response===1
  }
  return live
@@ -102,32 +120,53 @@ handler('nx:graph',async req=>{
  return api.graph(req)
 })
 handler('nx:mcp',()=>[path.join(__dirname,'mcp.cjs').replace('app.asar'+path.sep,'app.asar.unpacked'+path.sep),path.join(app.getPath('userData'),'nx-workspace.sqlite')])
-handler('nx:send',async (taskId,cloud)=>{
+handler('nx:permit',async ({phone,job,enabled})=>{
+ if(!enabled){
+   if(phone)permits.cancel(phone)
+   else permits.reset()
+   return 0
+ }
+ if(!live)throw Error('Enable live review in Settings first')
+ const d=data()
+ const tasks=job?d.queue.filter(t=>t.job===job):[]
+ if(job&&(!tasks.length||!d.jobs.some(j=>j.id===job&&!j.paused)))throw Error('Select an active campaign with queued recipients')
+ if(phone&&(!/^[\w-]+\/\d+@(s\.whatsapp\.net|lid)$/.test(phone)||!d.contacts.some(c=>c.phone===phone&&c.consent&&!c.human)))throw Error('Choose a consenting direct chat')
+ if(!job&&!phone)throw Error('Missing scope')
+ const answer=await dialog.showMessageBox(win,{type:'warning',message:job?'Approve '+tasks.length+' campaign messages for the next hour?':'Allow up to 10 automatic replies to this chat for one hour?',detail:job?'Review the full recipient list in Outbox before approving. Only the current drafts qualify.\n'+tasks.slice(0,4).map(t=>t.phone+' · '+t.text.slice(0,100)).join('\n'):'Only new messages on '+phone+' can trigger a reply. AI, menu, product and keyword replies may send without further confirmation. Pause or cancel in Chats.',buttons:['Cancel','Approve live delivery'],cancelId:0,defaultId:0})
+ if(answer.response!==1||!live)return 0
+ const now=Date.now()
+ if(job)permits.approve(tasks,now)
+ else permits.grant(phone,now)
+ return now+3600000
+})
+handler('nx:send',async (taskId,cloud,automatic=false)=>{
  if(!live||sending)throw Error('Protected or another review is open')
  sending=true
  try{
   function verify(){
    const db=data(),task=db.queue?.find(t=>t.id===taskId)
    if(!live||!task||!db.accepted||task.due>Date.now())throw Error('Task unavailable or not due')
+   if(automatic&&(cloud||!permits.check(db,task)))throw Error('Automatic permission expired or draft no longer eligible')
    const c=db.contacts.find(x=>x.phone===task.phone)
    const identity=task.phone.split('/').pop().replace('@s.whatsapp.net','')
-   if(!c?.consent||db.blocked.includes(identity)||c.human&&task.source!=='Manual')throw Error('Check consent, opt-outs or handover')
+   if(!c?.consent||db.blocked.includes(identity)||(c.human||c.pauseUntil>Date.now())&&(task.source!=='Manual'||task.job))throw Error('Check consent, opt-outs or handover')
    if(task.job&&db.jobs.find(j=>j.id===task.job)?.paused)throw Error('Campaign paused')
    const [sender,jid]=task.phone.includes('/')?task.phone.split('/'):[db.sender||db.numbers[0].id,task.phone+'@s.whatsapp.net']
    if(!/^([0-9]+@(s\.whatsapp\.net|lid)|[0-9-]+@g\.us)$/.test(jid))throw Error('Invalid address')
    const conn=connections.get(sender)
-   if(cloud&&(task.phone.includes('/')||task.photo))throw Error('Cloud API requires a numeric contact and text only')
+   if(cloud&&(task.phone.includes('/')||task.photo||task.file))throw Error('Cloud API requires a numeric contact and text only')
    if(!cloud&&conn?.info.status!=='Connected')throw Error('Connect the selected number')
    return {task,sender,jid,conn,db}
   }
   const {task,sender,jid,db}=verify()
-  const result=await dialog.showMessageBox(win,{type:'warning',message:'Send a real WhatsApp message?',detail:[cloud?'Cloud '+cloud.object:db.numbers.find(n=>n.id===sender)?.name,jid,task.text,task.photo?'Includes image':''].join('\n'),buttons:['Cancel','Send once'],defaultId:0,cancelId:0})
+  const result=automatic?{response:1}:await dialog.showMessageBox(win,{type:'warning',message:'Send a real WhatsApp message?',detail:[cloud?'Cloud '+cloud.object:db.numbers.find(n=>n.id===sender)?.name,jid,task.text,task.file?.name||(task.photo?'Includes image':'')].join('\n'),buttons:['Cancel','Send once'],defaultId:0,cancelId:0})
   if(!result.response)return null
   const checked=verify()
   if(checked.sender!==sender||JSON.stringify(task)!==JSON.stringify(checked.task))throw Error('Draft changed. Review again.')
-  store.reserve(taskId,sender,checked.db)
+  if(automatic)permits.consume(task)
+  store.reserve(taskId,cloud?'Cloud':sender,checked.db)
   try{
-   const payload=task.photo?{image:Buffer.from(task.photo.split(',')[1],'base64'),caption:task.text}:{text:task.text}
+   const payload=require('./payload.cjs')(task)
    const res=cloud?await api.cloud(cloud,task.phone,task.text):await checked.conn.socket.sendMessage(jid,payload)
    if(!res?.key?.id)throw Error('No acknowledgement')
    store.finish(taskId,'sent')
@@ -187,7 +226,7 @@ else app.whenReady().then(()=>{
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',e=>e.preventDefault())
   win.webContents.session.setPermissionRequestHandler((w,p,cb)=>cb(false))
-  win.webContents.on('did-start-navigation',()=>{live=false})
+  win.webContents.on('did-start-navigation',()=>{live=false;permits.reset()})
   win.loadURL(origin).catch(console.error)
 })
 app.on('window-all-closed',()=>app.quit())

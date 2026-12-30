@@ -1,1 +1,20 @@
-{"name":"nx-frontend","private":true,"type":"module","version":"3.0.0","scripts":{"build:nx":"vite build --base=./ --outDir nx-dist"},"dependencies":{"react":"^19.1.0","react-dom":"^19.1.0","lucide-react":"^1.97.0"},"devDependencies":{"vite":"^8.4.6","typescript":"^5.9.3","@types/react":"^19","@types/react-dom":"^19"}}
+{
+  "name": "nx-frontend",
+  "private": true,
+  "type": "module",
+  "version": "4.0.0",
+  "scripts": {
+    "build:nx": "vite build --base=./ --outDir nx-dist"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "lucide-react": "^1.97.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6",
+    "typescript": "^5.9.3",
+    "@types/react": "^19",
+    "@types/react-dom": "^19"
+  }
+}

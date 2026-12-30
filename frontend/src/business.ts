@@ -1,18 +1,34 @@
-export type Contact={name:string,phone:string,notes:string,stage:string,consent?:boolean,human?:boolean,list?:string,created?:number}
+export type Step={id:string,x:number,y:number,text:string,options:{key:string,to:string}[],handover?:boolean}
+export type Script={id:string,name:string,trigger:string,enabled:boolean,steps:Step[]}
+export type Profile={id:string,name:string,instructions:string,model:string}
+export type Attachment={name:string,type:string,data:string}
+export type Features={mcpDrafts?:boolean,scripts?:Script[],profiles?:Profile[],labels?:string[],snippets?:{title:string,body:string}[],staff?:string[],followHours?:number,followText?:string,sourceURL?:string,pace?:number}
+export const paused=(c:Contact,now=Date.now())=>!!c.human||(c.pauseUntil||0)>now
+export const profile=(d:DB,c:Contact)=>d.profiles?.find(x=>x.id===c.profile)
+export function nextStep(flow:Script,step:string|undefined,input:string){
+ const current=flow.steps.find(s=>s.id===step)
+ if(!current)return flow.steps[0]
+ const option=current.options.find(o=>o.key.trim().toLowerCase()===input.trim().toLowerCase())||current.options.find(o=>o.key==='*')
+ return flow.steps.find(s=>s.id===option?.to)||current
+}
+export function choices(step:Step){
+ return [step.text,...step.options.filter(x=>x.key!=='*').map(o=>'• '+o.key)].join('\n')
+}
+export type Contact={pauseUntil?:number,owner?:string,readAt?:number,profile?:string,cursor?:string,name:string,phone:string,notes:string,stage:string,consent?:boolean,human?:boolean,list?:string,created?:number}
 export type Msg={attachment?:string,analysis?:string,phone:string,text:string,time:number,out:boolean,auto?:boolean,uid?:string,live?:boolean,receipt?:number,sender?:string}
-export type Job={name:string,text:string,when:string,group:string,paused:boolean,id?:string,repeat?:string,photo?:string,queued?:boolean}
+export type Job={file?:Attachment,name:string,text:string,when:string,group:string,paused:boolean,id?:string,repeat?:string,photo?:string,queued?:boolean}
 export type Item={id:string,name:string,price:number,photo:string}
 export type Ticket={id:string,kind:string,phone:string,title:string,amount:number,when:string,state:string,time:number}
 export type Card={id:string,channel:string,title:string,body:string,when:string,done:boolean}
-export type Task={id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
+export type Task={ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
 export type Flow={word:string,reply:string,stage:string,hand:boolean,on:boolean}
-export type DB={voiceModel?:string,mcp?:boolean,sender?:string,numbers:{name:string,id:string}[],contacts:Contact[],messages:Msg[],jobs:Job[],rules:{word:string,reply:string,on:boolean}[],base:string,model:string,
+export type DB=Features & {voiceModel?:string,mcp?:boolean,sender?:string,numbers:{name:string,id:string}[],contacts:Contact[],messages:Msg[],jobs:Job[],rules:{word:string,reply:string,on:boolean}[],base:string,model:string,
   accepted:boolean,info:string,agent:string,limit:number,start:number,end:number,delay:number,products:Item[],tickets:Ticket[],cards:Card[],queue:Task[],blocked:string[],flows:Flow[],audit:string[],autoAI:boolean}
 export const defaults={accepted:false,info:'',agent:'Reply in the customer’s language. Ask for missing information. Never invent prices.',limit:20,start:9,end:19,delay:15,products:[],tickets:[],cards:[],queue:[],blocked:[],flows:[],audit:[],autoAI:false}
 export const id=()=>crypto.randomUUID()
 export const identity=(s:string)=>s.split('/').pop()!.replace('@s.whatsapp.net','')
 export const blocked=(d:DB,s:string)=>d.blocked.includes(identity(s))
-export const personalize=(s:string,c:Contact)=>s.replaceAll('{name}',()=>c.name)
+export const personalize=(s:string,c:Contact)=>s.replace(/\{([^{}]*\|[^{}]*)\}/g,(_,v:string)=>{const opts=v.split('|');return opts[Array.from(c.phone).reduce((n,x)=>n+x.charCodeAt(0),0)%opts.length]}).replaceAll('{name}',()=>c.name)
 export function makeTask(phone:string,text:string,source:string,due=Date.now(),photo?:string,job?:string):Task{return {id:id(),phone,text,source,due,photo,job}}
 export function contact(name:string,phone:string):Contact{return {name:name||phone,phone,notes:'',stage:'New',created:Date.now()}}
 export function optOut(d:DB,phone:string):DB{
@@ -24,7 +40,21 @@ export function receive(d:DB,c:Contact,text:string,uid?:string,attachment?:strin
  const phone=c.phone,time=Date.now(),word=text.toLowerCase().trim()
  const next={...d,contacts:d.contacts.some(x=>x.phone===phone)?d.contacts:[...d.contacts,c],messages:[...d.messages,{phone,text,time,out:false,uid,attachment}],queue:d.queue.filter(t=>t.phone!==phone||!['Rule','Flow','AI','Price follow-up'].includes(t.source))}
  if(/^(stop|unsubscribe|opt out|cancel subscription|बंद)[.!\s]*$/i.test(word))return optOut(next,phone)
- if(blocked(d,phone)||c.human)return next
+ if(blocked(d,phone)||paused(c))return next
+ if(/^(human|representative|agent|speak to a manager|talk to an agent)$/i.test(word)){
+   next.contacts=next.contacts.map(x=>x.phone===phone?{...x,human:true,cursor:undefined}:x)
+   return next
+ }
+ const menu=d.scripts?.find(x=>x.enabled&&x.trigger.trim().toLowerCase()===word)||
+    d.scripts?.find(x=>x.enabled&&x.steps.some(s=>s.id===c.cursor))
+ if(menu){
+   const step=nextStep(menu,menu.trigger.trim().toLowerCase()===word?undefined:c.cursor,text)
+   if(step){
+     next.contacts=next.contacts.map(x=>x.phone===phone?{...x,human:!!step.handover,cursor:step.options.length&&!step.handover?step.id:undefined}:x)
+     if(!step.handover)next.queue.push({...makeTask(phone,personalize(choices(step),c),'Flow',time+Math.max(5,d.delay)*1000),replyTo:uid})
+     return next
+   }
+ }
  const flow=d.flows.find(f=>f.on&&word.includes(f.word.toLowerCase()))
  const rule=d.rules.find(r=>r.on&&word.includes(r.word.toLowerCase()))
  const hand=flow?.hand||/\b(human|speak to a manager|talk to an agent)\b/.test(word)
@@ -32,14 +62,17 @@ export function receive(d:DB,c:Contact,text:string,uid?:string,attachment?:strin
  if(hand)return next
  const item=d.products.find(x=>word.includes(x.name.toLowerCase()))
  const reply=flow?.reply||rule?.reply||(item?item.name+' · ₹'+item.price:'')
- if(reply)next.queue.push(makeTask(phone,personalize(reply,c),flow?'Flow':rule?'Rule':'Product',time+d.delay*1000,item?.photo))
+ if(d.followHours&&d.followHours>0&&c.consent&&/price|cost|quote|कीमत|दाम/i.test(text)&&!d.messages.some(x=>x.phone===phone&&x.out&&x.text===personalize(d.followText||'Do you have any questions about the quote?',c))){
+  next.queue.push(makeTask(phone,personalize(d.followText||'Do you have any questions about the quote?',c),'Price follow-up',time+d.followHours*3600000))
+ }
+ if(reply)next.queue.push({...makeTask(phone,personalize(reply,c),flow?'Flow':rule?'Rule':'Product',time+Math.max(5,d.delay)*1000,item?.photo),replyTo:uid})
  return next
 }
 export function audience(d:DB,j:Job){
  const seen=new Set<string>()
  return d.contacts.filter(c=>{
   const key=identity(c.phone)
-  if(!c.consent||blocked(d,c.phone)||c.human||seen.has(key)||!(j.group==='All'||j.group===c.stage||j.group==='List · '+c.list))return false
+  if(!c.consent||blocked(d,c.phone)||paused(c)||seen.has(key)||!(j.group==='All'||j.group===c.stage||j.group==='List · '+c.list))return false
   seen.add(key);return true
  })
 }
@@ -50,7 +83,9 @@ export function schedule(d:DB,time=Date.now()):DB{
    if(j.paused||j.queued||!j.when||!(Date.parse(j.when)<=time))return j
    changed=true
    const key=j.id||id()
-   for(const c of audience(d,j))if(!queue.some(t=>t.job===key&&t.phone===c.phone))queue.push(makeTask(c.phone,personalize(j.text,c),j.name,time,j.photo,key))
+   for(const [index,c] of audience(d,j).entries()){
+     if(!queue.some(t=>t.job===key&&t.phone===c.phone))queue.push({...makeTask(c.phone,personalize(j.text,c),j.name,time+index*(d.pace||0)*1000,j.photo,key),file:j.file})
+   }
    if(j.repeat==='Weekly'||j.repeat==='Daily'){
     const dt=new Date(j.when)
     do{dt.setDate(dt.getDate()+(j.repeat==='Weekly'?7:1))}while(dt.getTime()<=time)
@@ -72,5 +107,5 @@ export function csv(text:string){
  return lines
 }
 export function context(d:DB,c:Contact){
- return JSON.stringify({instructions:d.agent,business:d.info,catalog:d.products.map(({name,price})=>({name,price})),history:d.messages.filter(m=>m.phone===c.phone&&(!m.out||m.live)).slice(-10).map(m=>[m.out?'agent':'customer',m.text,m.analysis||''])})
+ return JSON.stringify({instructions:profile(d,c)?.instructions||d.agent,business:d.info,catalog:d.products.map(({name,price})=>({name,price})),history:d.messages.filter(m=>m.phone===c.phone&&(!m.out||m.live)).slice(-10).map(m=>[m.out?'agent':'customer',m.text,m.analysis||''])})
 }

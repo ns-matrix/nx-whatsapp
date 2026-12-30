@@ -1,15 +1,18 @@
+import {Studio,Agents} from './Studio'
 import * as React from "react"
 import {workbook} from './workbook'
 import {useEffect,useRef,useState} from 'react'
-import {LayoutDashboard,Smartphone,Share2,CalendarDays,MessageCircle,Columns3,MessagesSquare,Users,Download,Send,UsersRound,CircleDashed,Clock,Reply,Workflow,Sparkles,Settings2,PanelLeft,Search,Eye,Check,ShieldCheck,Layers,History,Box,Notebook,CalendarClock,ChartColumn,BookOpen,Ban} from 'lucide-react'
+import {LayoutDashboard,Smartphone,Share2,CalendarDays,MessageCircle,Columns3,MessagesSquare,Users,Download,Send,UsersRound,CircleDashed,Clock,Reply,Workflow,Sparkles,Settings2,PanelLeft,Search,Eye,Check,ShieldCheck,Paperclip,Layers,History,Box,Notebook,CalendarClock,ChartColumn,BookOpen,Ban} from 'lucide-react'
 import './nx.css'
 
-import {defaults,contact,receive,schedule,optOut,blocked,context,makeTask,id,csv,audience,type Contact,type Job,type DB,type Ticket,type Task} from './business'
+import {paused,profile,personalize,type Attachment,defaults,contact,receive,schedule,optOut,blocked,context,makeTask,id,csv,audience,type Contact,type Job,type DB,type Ticket,type Task} from './business'
 type Update={attachment?:string,receipt?:number,id:string,status:string,qr?:string,jid?:string,body?:string,name?:string,uid?:string}
-type Bridge={check:(req:unknown)=>Promise<boolean>,media:(req:unknown)=>Promise<string>,read:()=>string|null,write:(s:string)=>Promise<void>,live:(b:boolean)=>Promise<boolean>,mcp:()=>Promise<string[]>,export:(req:unknown)=>Promise<number>,graph:(req:unknown)=>Promise<{id:string}|{title:string,body:string}[]|null>,send:(id:string,cloud?:unknown)=>Promise<{uid:string,sender:string}|null>,groups:(id:string)=>Promise<{name:string,id:string}[]>,listen:(fn:(u:Update)=>void)=>()=>void,state:()=>Promise<Update[]>,connect:(id:string)=>Promise<void>,stop:(id:string)=>Promise<void>,draft:(req:Record<string,string>)=>Promise<string>}
+type Snapshot={id:number,created:number,bytes:number}
+type Proposal={id:string,phone:string,body:string,created:number}
+type Bridge={backups:()=>Promise<Snapshot[]>,backup:()=>Promise<number>,restore:(id:number)=>Promise<boolean>,proposals:()=>Promise<Proposal[]>,dismiss:(id:string)=>Promise<void>,page:(url:string)=>Promise<string>,health:()=>Promise<Record<string,{sent:number,failed:number,attempts:number}>>,check:(req:unknown)=>Promise<boolean>,media:(req:unknown)=>Promise<string>,read:()=>string|null,write:(s:string)=>Promise<void>,live:(b:boolean)=>Promise<boolean>,mcp:()=>Promise<string[]>,export:(req:unknown)=>Promise<number>,graph:(req:unknown)=>Promise<{id:string}|{title:string,body:string}[]|null>,permit:(req:unknown)=>Promise<number>,send:(id:string,cloud?:unknown,automatic?:boolean)=>Promise<{uid:string,sender:string}|null>,groups:(id:string)=>Promise<{name:string,id:string}[]>,listen:(fn:(u:Update)=>void)=>()=>void,state:()=>Promise<Update[]>,connect:(id:string)=>Promise<void>,stop:(id:string)=>Promise<void>,draft:(req:Record<string,string>)=>Promise<string>}
 const bridge=(window as Window & {nxDesktop?:Bridge}).nxDesktop
-const pages=['Dashboard','Numbers','Facebook & Instagram','Content planner','Chats','Pipeline','Comments','Contacts','Grabbers','Campaigns','Group sender','Status','Schedules','Auto-reply','Flows','AI assistant','Activity','Settings','Outbox','Products','Orders & bookings','Follow-ups','Reports','Knowledge','Opt-outs']
-const icons=[LayoutDashboard,Smartphone,Share2,CalendarDays,MessageCircle,Columns3,MessagesSquare,Users,Download,Send,UsersRound,CircleDashed,Clock,Reply,Workflow,Sparkles,History,Settings2,Send,Box,Notebook,CalendarClock,ChartColumn,BookOpen,Ban]
+const pages=['Dashboard','Numbers','Facebook & Instagram','Content planner','Chats','Pipeline','Comments','Contacts','Grabbers','Campaigns','Group sender','Status','Schedules','Auto-reply','Flows','AI assistant','Activity','Settings','Outbox','Products','Orders','Follow-ups','Reports','Knowledge','Opt-outs','AI dashboard','AI agents','Saved replies','Bookings','Leads']
+const icons=[LayoutDashboard,Smartphone,Share2,CalendarDays,MessageCircle,Columns3,MessagesSquare,Users,Download,Send,UsersRound,CircleDashed,Clock,Reply,Workflow,Sparkles,History,Settings2,Send,Box,Notebook,CalendarClock,ChartColumn,BookOpen,Ban,Sparkles,UsersRound,Notebook,CalendarDays,Users]
 const groups:Record<number,string>={0:'Main',7:'Messaging',12:'Automation',16:'Workspace',18:'Business'}
 const stages=['New','Qualified','Follow-up','Won']
 const storage='nx.desktop.2'
@@ -49,10 +52,11 @@ export default function App(){
   useEffect(()=>{try{if(bridge)bridge.write(JSON.stringify(d)).then(()=>fail(false)).catch(()=>fail(true));else localStorage.setItem(storage,JSON.stringify(d))}catch{fail(true)}},[d])
   useEffect(()=>{document.querySelector('#nx main')?.scrollTo(0,0)},[p])
   useEffect(()=>{document.querySelector('#nx .thread')?.scrollTo(0,1e8)},[phone,p,d.messages.length])
-  function go(n:number){groupSet([]);page(n);search('');filter('');notice('')}
+  function go(n:number){if(n===4)choose('All');if([20,28,29].includes(n))category(n===20?'Order':n===28?'Booking':'Lead');groupSet([]);page(n);search('');filter('');notice('')}
   function patch(change:Partial<DB>){set(old=>({...old,...change}))}
   const contacts=d.contacts, active=contacts.find(c=>c.phone===phone)||contacts[0]
   const selected=active?.phone||''
+  useEffect(()=>{attach(undefined);detail(false)},[selected])
   const draft=drafts[selected]||''
   function setDraft(text:string){write(old=>({...old,[selected]:text}))}
   function change(c:Contact,values:Partial<Contact>){patch({contacts:contacts.map(x=>x===c?{...c,...values}:x)})}
@@ -86,7 +90,7 @@ export default function App(){
      if(!value||!['Order','Booking','Lead'].includes(value.kind)||typeof value.title!=='string'||!Number.isFinite(value.amount)||value.amount<0)throw Error('No complete suggestion. Use the manual record form.')
      const when=typeof value.when==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value.when)?value.when:''
      if(confirm('Save '+value.kind+' for '+active.name+'?\n'+value.title+' · ₹'+value.amount+' '+when)){
-      set(old=>({...old,tickets:[{id:id(),phone:selected,title:value.title,kind:value.kind,when,amount:value.amount,time:Date.now(),state:'New'},...old.tickets]}));go(20)
+      set(old=>({...old,tickets:[{id:id(),phone:selected,title:value.title,kind:value.kind,when,amount:value.amount,time:Date.now(),state:'New'},...old.tickets]}));go(value.kind==='Booking'?28:value.kind==='Lead'?29:20)
      }
     }catch(e){notice(String(e))}finally{wait(false)}
   }
@@ -95,20 +99,66 @@ export default function App(){
     if(!bridge||!prompt||!d.model.trim())return notice('Open in Electron, set an AI model and add an incoming message first.')
     if(!window.confirm('Share recent messages, business info and product prices with '+d.base+' for a draft?'))return
     wait(true);notice('')
-    try{setDraft(await bridge.draft({model:d.model,base:d.base,key,prompt:context(d,active)}))}catch(e){notice(String(e))}finally{wait(false)}
+    try{setDraft(await bridge.draft({model:profile(d,active)?.model||d.model,base:d.base,key,prompt:context(d,active)}))}catch(e){notice(String(e))}finally{wait(false)}
   }
   const schedules=upcoming.length?upcoming.map(j=><button className="line" key={j.i} onClick={()=>campaign(j.i)}><b>{new Date(j.when).toLocaleString()}</b>{j.name} · {Date.parse(j.when)<=now?'Due for review':'Planned'}</button>):<p>No schedules yet. <button onClick={()=>campaign()}>Plan a campaign</button></p>
   const jobs=d.jobs.length?d.jobs.map((j,i)=><div className="line" key={i}><button onClick={()=>campaign(i)}>{j.name}</button><small>{j.paused?'Paused':j.queued?'Queued':j.when.replace('T',' ')||'Draft'}</small><button onClick={()=>patch({jobs:d.jobs.map(x=>x===j?{...x,paused:!x.paused}:x)})}>{j.paused?'Resume':'Pause'}</button></div>):<p>No campaigns yet.</p>
+  const [tab,choose]=useState('All'),[details,detail]=useState(false),[attachment,attach]=useState<Attachment>(),[health,stats]=useState<Record<string,{sent:number,failed:number,attempts:number}>>({})
+  const latest=new Map<string,typeof d.messages[number]>()
+  const unread=new Map<string,number>()
+  const seen=new Map(d.contacts.map(c=>[c.phone,c.readAt||0]))
+  for(const m of d.messages){
+    latest.set(m.phone,m)
+    if(!m.out&&m.time>(seen.get(m.phone)||0))unread.set(m.phone,(unread.get(m.phone)||0)+1)
+  }
+  const pending=unread.size
+  const threads=shown.filter(c=>tab==='All'||(tab==='Unread'?unread.has(c.phone):paused(c))).sort((a,b)=>(latest.get(b.phone)?.time||0)-(latest.get(a.phone)?.time||0))
+  const lastTime=latest.get(selected)?.time
+  useEffect(()=>{
+   if(p===4&&lastTime&&lastTime>(active?.readAt||0))set(old=>({...old,contacts:old.contacts.map(c=>c.phone===selected?{...c,readAt:lastTime}:c)}))
+  },[p,selected,lastTime])
+  useEffect(()=>{if(!bridge||!d.accepted||![0,1,22].includes(p))return
+    const refresh=()=>bridge.health().then(stats).catch(e=>notice(String(e)))
+    refresh();const interval=setInterval(refresh,30000);return ()=>clearInterval(interval)
+  },[p,d.accepted])
+  async function fileData(f?:File){
+   if(!f)return
+   if(!['video/mp4','application/pdf','image/jpeg','image/png','image/webp','text/plain'].includes(f.type)||f.size>5*1024*1024){notice('Use an image, PDF, text or MP4 under 5 MB.');return}
+   return new Promise<Attachment>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve({name:f.name,type:f.type,data:String(reader.result)});reader.onerror=reject;reader.readAsDataURL(f)})
+  }
+  const [snapshots,showBackups]=useState<Snapshot[]>([]),[proposals,suggest]=useState<Proposal[]>([])
+  useEffect(()=>{
+   if(!bridge||!d.accepted)return
+   if(p===17)bridge.backups().then(showBackups).catch(e=>notice(String(e)))
+   if(p===18&&d.mcpDrafts&&d.mcp)bridge.proposals().then(suggest).catch(e=>notice(String(e)))
+  },[p,d.accepted,d.mcpDrafts,d.mcp])
+  const [site,website]=useState(''),[progress,loading]=useState(false)
+  async function importSite(){
+   if(!bridge||!site.trim()||progress)return
+   loading(true)
+   try{
+    const html=await bridge.page(site)
+    const template=document.createElement('template')
+    template.innerHTML=html
+    template.content.querySelectorAll('script,style,nav,noscript,iframe,svg,footer').forEach(el=>el.remove())
+    const text=(template.content.textContent||'').replace(/\s+/g,' ').trim().slice(0,16000)
+    if(!text)throw Error('No readable text on this page')
+    if(confirm('Append '+text.length+' characters from this page?\n'+text.slice(0,350)))set(old=>({...old,info:old.info+'\n'+text,sourceURL:site}))
+   }catch(e){notice(String(e))}finally{loading(false)}
+  }
   const numbers=d.numbers.map(n=>{
+    const h=health[n.id]
     const s=status[n.id]
-    return <article key={n.id}><div className="line"><b className="ring">{d.messages.filter(m=>m.phone.startsWith(n.id+'/')&&!m.out).length}</b>
-      <div className="grow"><strong>{n.name}</strong><p>{today.filter(m=>m.sender===n.id).length} sent today · Ring counts incoming texts</p><small>{s?.status==='Connected'?'Receiving direct messages.':'Link from WhatsApp → Linked devices.'}</small></div>
+    return <article key={n.id}><div className="line"><b className="ring">{h?.attempts?Math.round(100*h.sent/h.attempts)+'%':'—'}</b>
+      <div className="grow"><strong>{n.name}</strong><p>{h?.sent||0} sent today · {h?.failed||0} unconfirmed · {d.messages.filter(m=>m.phone.startsWith(n.id+'/')&&!m.out).length} received overall</p><small>{s?.status==='Connected'?'Receiving direct messages.':'Link from WhatsApp → Linked devices.'}</small></div>
       <span className={s?.status==='Connected'?'green':'amber'}>{s?.status||'Not connected'}</span>
       {p===1&&<button className="dark" disabled={!bridge} onClick={()=>{const action=['Connecting','Connected','Scan QR'].includes(s?.status)?bridge?.stop:bridge?.connect;action?.(n.id).catch(e=>notice(String(e)))}}>{['Connecting','Connected','Scan QR'].includes(s?.status)?'Disconnect':'Link number'}</button>}</div>
       {p===1&&s?.qr&&<img width="260" src={s.qr} alt="WhatsApp pairing QR"/>}</article>
   })
-  const nav=(i:number)=>{const Icon=icons[i];return <button key={i} title={pages[i]} className={p===i?'on':''} onClick={()=>go(i)}><Icon size={18}/><span>{pages[i]}</span></button>}
+  const nav=(i:number)=>{const Icon=icons[i];return <button key={i} title={pages[i]} className={p===i?'on':''} onClick={()=>go(i)}><Icon size={18}/><span>{pages[i]}{i===4&&pending>0&&<b className="count">{pending}</b>}</span></button>}
   const [agreed,agree]=useState(false),[live,arm]=useState(false),[sending,lock]=useState(false)
+  const [editing,changeItem]=useState('')
+  const item=d.products.find(x=>x.id===editing)
   const [photo,image]=useState(''),[groupList,groupSet]=useState<{name:string,id:string}[]>([])
   const [sample,test]=useState(''),[kind,category]=useState('Order')
   const [aiAllowed,allowAI]=useState(false)
@@ -116,16 +166,39 @@ export default function App(){
   const aiStart=useRef(Infinity)
   const sender=d.sender||d.numbers[0].id
   const who=(s:string)=>contacts.find(c=>c.phone===s)?.name||s
-  function queue(t:Task){set(old=>({...old,queue:[...old.queue,t]}));notice('Draft added to Outbox. Nothing sent.')}
+  function queue(t:Task){set(old=>({...old,queue:[...old.queue.filter(x=>t.source!=='Manual'||x.phone!==t.phone||!x.replyTo),t]}));notice('Draft added to Outbox. Nothing sent.')}
   function cancel(t:Task){set(old=>({...old,queue:old.queue.filter(x=>x.id!==t.id)}))}
   const [cloud,setCloud]=useState({object:'',token:'',version:''})
-  async function deliver(t:Task,official=false){
+  const [permits,authorize]=useState<Record<string,number>>({})
+  const attempted=useRef(new Set<string>()),nextTry=useRef(0)
+  async function approve(scope:string,job=false){
+    if(!bridge)return
+    const enabled=!(permits[scope]>Date.now())
+    try{
+     const expires=await bridge.permit(job?{job:scope,enabled}:{phone:scope,enabled})
+     authorize(old=>!enabled&&job?{}:{...old,[scope]:expires})
+    }catch(e){notice(String(e))}
+  }
+  useEffect(()=>{
+    if(!live){authorize({});return}
+  },[live])
+  useEffect(()=>{
+    if(!live||failed||sending||!d.accepted||nextTry.current>now)return
+    const hour=new Date(now).getHours()
+    if(hour<d.start||hour>=d.end)return
+    const task=d.queue.find(t=>t.due<=now&&!attempted.current.has(t.id)&&permits[t.job||t.phone]>now&&(t.job?!d.jobs.find(j=>j.id===t.job)?.paused:!!t.replyTo)&&d.contacts.some(c=>c.phone===t.phone&&c.consent&&!paused(c))&&!blocked(d,t.phone))
+    if(task){
+      attempted.current.add(task.id);nextTry.current=now+Math.max(6,d.pace||0)*1000
+      void deliver(task,false,true)
+    }
+  },[now,live,sending,failed,d.queue,permits])
+  async function deliver(t:Task,official=false,automatic=false){
     if(!bridge||sending)return
     lock(true)
     try{
-      const result=await bridge.send(t.id,official?cloud:undefined)
+      const result=await bridge.send(t.id,official?cloud:undefined,automatic)
       if(!result)return
-      set(old=>({...old,queue:old.queue.filter(x=>x.id!==t.id),messages:[...old.messages,{phone:t.phone,out:true,text:t.text,time:Date.now(),live:true,auto:['Rule','AI','Flow'].includes(t.source),...result}]}))
+      set(old=>({...old,queue:old.queue.filter(x=>x.id!==t.id&&(t.source!=='Manual'||x.phone!==t.phone||!x.replyTo)),messages:[...old.messages,{phone:t.phone,out:true,text:t.text||t.file?.name||'Attachment',time:Date.now(),live:true,auto:['Rule','AI','Flow'].includes(t.source),...result}]}))
       notice('Accepted by WhatsApp. Receipts update separately.')
     }catch(e){notice(String(e))}finally{lock(false)}
   }
@@ -142,10 +215,10 @@ export default function App(){
   }
   function record(ticket:Ticket,state:string){
     const next={...ticket,state}
-    const tasks=[...d.queue]
+    const tasks=d.queue.filter(t=>t.ticket!==ticket.id)
     if(!blocked(d,ticket.phone)&&state!==ticket.state){
-      tasks.push(makeTask(ticket.phone,ticket.title+' — '+state,'Status update'))
-      if(state==='Delivered')tasks.push(makeTask(ticket.phone,'How was your experience with '+ticket.title+'?','Review request',Date.now()+86400000))
+      tasks.push({...makeTask(ticket.phone,ticket.title+' — '+state,'Status update'),ticket:ticket.id})
+      if(state==='Delivered')tasks.push({...makeTask(ticket.phone,'How was your experience with '+ticket.title+'?','Review request',Date.now()+86400000),ticket:ticket.id})
     }
     patch({tickets:d.tickets.map(x=>x===ticket?next:x),queue:tasks})
   }
@@ -157,10 +230,10 @@ export default function App(){
   })
   const reportHead=['Date','Incoming','Sent','Contacts','Orders','Delivered ₹']
   const outbox=(list:Task[])=>list.length?list.slice().sort((a,b)=>a.due-b.due).map(t=><div className="line task" key={t.id}>
-    {t.photo&&<img src={t.photo} width="60" alt="Attachment"/>}
-    <div className="grow"><strong>{who(t.phone)} · {t.source}</strong><small>{t.phone} · {t.due>now+60000?new Date(t.due).toLocaleString():t.due>now?Math.ceil((t.due-now)/1000)+'s to review':'Ready for review'}</small><p>{t.text}</p></div>
+    {t.file&&<small>{t.file.name}</small>}{t.photo&&<img src={t.photo} width="60" alt="Attachment"/>}
+    <div className="grow">{live&&permits[t.job||t.phone]>now&&(t.job||t.replyTo)&&!attempted.current.has(t.id)&&<b className="amber">Live approval active</b>}<strong>{who(t.phone)} · {t.source}</strong><small>{t.phone} · {t.due>now+60000?new Date(t.due).toLocaleString():t.due>now?Math.ceil((t.due-now)/1000)+'s to review':'Ready for review'}</small><p>{t.text}</p></div>
     <button onClick={()=>cancel(t)}>Cancel</button>
-    {cloud.token&&!t.photo&&!t.phone.includes('/')&&<button disabled={!live||failed||sending||t.due>now} onClick={()=>deliver(t,true)}>Review Cloud send</button>}
+    {cloud.token&&!t.file&&!t.photo&&!t.phone.includes('/')&&<button disabled={!live||failed||sending||t.due>now} onClick={()=>deliver(t,true)}>Review Cloud send</button>}
     {t.due>now?<button onClick={()=>patch({queue:d.queue.map(x=>x===t?{...x,due:Date.now()}:x)})}>Review now</button>:<button className="dark" disabled={!live||sending||failed} onClick={()=>deliver(t)}>Review & send</button>}
   </div>):<p>Nothing waiting for review.</p>
   const channel=p===2?'Social':p===6?'Comments':p===11?'Status':'Planner'
@@ -180,12 +253,12 @@ export default function App(){
     seen.add(m.phone)
     if(m.out||!m.uid||requests.current.has(m.uid))continue
     const c=d.contacts.find(x=>x.phone===m.phone)
-    if(!c||blocked(d,m.phone)||c.human||d.queue.some(x=>x.phone===c.phone))continue
+    if(!c||blocked(d,m.phone)||paused(c)||d.queue.some(x=>x.phone===c.phone))continue
     const uid=m.uid
     const timer=setTimeout(()=>{
       requests.current.add(uid)
-      bridge.draft({base:d.base,key,model:d.model,prompt:context(d,c)}).then(text=>{
-        set(old=>old.messages.filter(x=>x.phone===c.phone).at(-1)?.uid!==uid||blocked(old,c.phone)||old.contacts.find(x=>x.phone===c.phone)?.human||old.queue.some(t=>t.phone===c.phone)?old:{...old,queue:[...old.queue,makeTask(c.phone,text,'AI',Date.now()+old.delay*1000)],audit:[new Date().toLocaleString()+' · AI draft · '+c.name,...old.audit]})
+      bridge.draft({base:d.base,key,model:profile(d,c)?.model||d.model,prompt:context(d,c)}).then(text=>{
+        set(old=>old.messages.filter(x=>x.phone===c.phone).at(-1)?.uid!==uid||blocked(old,c.phone)||paused(old.contacts.find(x=>x.phone===c.phone)||c)||old.queue.some(t=>t.phone===c.phone)?old:{...old,queue:[...old.queue,{...makeTask(c.phone,text,'AI',Date.now()+Math.max(5,old.delay)*1000),replyTo:uid}],audit:[new Date().toLocaleString()+' · AI draft · '+c.name,...old.audit]})
       }).catch(e=>notice(String(e)))
     },1800)
     timers.push(timer)
@@ -195,16 +268,16 @@ export default function App(){
   if(!d.accepted)return <div id="nx" className="welcome"><section>
     <div className="intro"><h2><Layers color="#0753aa"/> NX Agent Desktop</h2><div><b className="flag">Safety note</b><h1>Before you start</h1><p>Review these settings before connecting your business number.</p></div>
     <div><strong>Included protections</strong>{['Review before sending','Daily attempt limit','Sending hours','Opt-out list'].map(s=><p key={s}><Check size={16} color="#007958"/> {s}</p>)}</div></div>
-    <div className="guide">{[Smartphone,ShieldCheck,Users,Clock,Settings2].map((Icon,i)=><div className="line" key={i}><b className="tile"><Icon size={19}/></b><div className="grow"><strong>{['Connect your own account','Start in protected mode','Respect customer consent','Choose your sending hours','Keep local data private'][i]}</strong><p>{['Scan a QR code from Linked devices. NX uses an unofficial WhatsApp connection.','New messages can arrive. Outgoing messages need live review and individual confirmation.','Only mark consent when a customer has agreed. STOP blocks drafts for that address.','The default window is 09:00–19:00 local time, with 20 attempts a day. Change it in Settings.','Chats and linked device sessions remain on this PC. AI requests share context with your chosen provider.'][i]}</p></div></div>)}
+    <div className="guide">{[Smartphone,ShieldCheck,Users,Clock,Settings2].map((Icon,i)=><div className="line" key={i}><b className="tile"><Icon size={19}/></b><div className="grow"><strong>{['Connect your own account','Start in protected mode','Respect customer consent','Choose your sending hours','Keep local data private'][i]}</strong><p>{['Scan a QR code from Linked devices. NX uses an unofficial WhatsApp connection.','New messages can arrive. Enable live review for delivery. Optional one-hour approvals allow automatic sends.','Only mark consent when a customer has agreed. STOP blocks drafts for that address.','The default window is 09:00–19:00 local time, with 20 attempts a day. Change it in Settings.','Chats and linked device sessions remain on this PC. AI requests share context with your chosen provider.'][i]}</p></div></div>)}
     <div className="line"><label><input type="checkbox" checked={agreed} onChange={e=>agree(e.target.checked)}/>I will contact people with permission and respect opt-outs.</label><button className="dark" disabled={!agreed} onClick={()=>patch({accepted:true})}>Continue</button></div></div>
   </section></div>
   return <div id="nx" className={wide?'':'compact'}>
     <div className="rail"><button aria-label="Toggle navigation" onClick={()=>expand(!wide)}><Layers color="#0655b7" size={26}/></button>{[0,1,4,7,9].map(nav)}<div className="grow"/>{[15,17].map(nav)}</div>
     {wide&&<aside><div className="brand"><div><strong>NX Agent</strong><small>Desktop workspace</small></div><button aria-label="Collapse navigation" onClick={()=>expand(false)}><PanelLeft size={18}/></button></div>
     <label><Search size={17}/><input ref={ref} value={q} placeholder="Search" onChange={e=>search(e.target.value)}/>/</label>
-    <nav>{pages.map((name,i)=>name.toLowerCase().includes(q.toLowerCase())&&<div key={i}>{groups[i]&&!q&&<h4>{groups[i]}</h4>}{nav(i)}</div>)}</nav>
+    <nav>{[0,1,2,3,4,5,6,7,8,9,10,11,27,12,13,14,15,25,26,23,18,19,20,28,29,21,22,24,16,17].map(i=>pages[i].toLowerCase().includes(q.toLowerCase())&&<div key={i}>{groups[i]&&!q&&<h4>{groups[i]}</h4>}{nav(i)}</div>)}</nav>
     <footer><strong><ShieldCheck size={17}/> {live?'Live review':'Protected mode'}</strong><button onClick={()=>go(18)}>{d.queue.length} in Outbox</button><button onClick={()=>go(1)}>{linked} linked · Manage numbers</button></footer></aside>}
-    <main><header><div><h1>{pages[p]}</h1><p>{new Date(now).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p></div>
+    <main className={p===4?'inboxMain':''}><header><div><h1>{pages[p]}</h1><p>{new Date(now).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p></div>
       <button className="outline" onClick={()=>file.current?.click()}>Import contacts</button><button className="dark" onClick={()=>campaign()}>New campaign</button>
       <input hidden type="file" ref={file} accept=".csv,.xlsx" onChange={async e=>{const f=e.target.files?.[0];e.target.value='';if(f){try{add(f.name.toLowerCase().endsWith('.xlsx')?await workbook(f):csv(await f.text()))}catch(e){notice(String(e))}}}}/></header>
     {failed&&<p role="alert">Local storage full or blocked. Changes may be lost.</p>}
@@ -227,35 +300,66 @@ export default function App(){
       <input placeholder="Search contacts" value={query} onChange={e=>filter(e.target.value)}/>
       {shown.map(c=><div key={c.phone} className="line"><button onClick={()=>open(c)}>{c.name}</button><span>{c.phone}</span><span>{c.stage}</span><button onClick={()=>open(c)}>Open chat</button>{c.consent&&!c.phone.includes('/')&&<button onClick={async()=>{try{notice(c.name+((await bridge?.check({sender,phone:c.phone}))?' · WhatsApp account found':' · No match'))}catch(e){notice(String(e))}}}>Check number</button>}</div>)}</article>}
     {p===5&&<section className="cards">{stages.map(stage=><article key={stage}><h2>{stage}</h2>{contacts.filter(c=>c.stage===stage).map(c=><button className="line" key={c.phone} onClick={()=>open(c)}>{c.name}</button>)}</article>)}</section>}
-    {p===4&&<section className="pair chat"><article><h2>Chats<button onClick={()=>go(7)}>Add contact</button></h2><input placeholder="Search chats" value={query} onChange={e=>filter(e.target.value)}/>{shown.map(c=><button key={c.phone} className={'line '+(c===active?'on':'')} onClick={()=>pick(c.phone)}>{c.name}</button>)}</article>
-    <article>{active?<><h2>{active.name}<select value={active.stage} onChange={e=>change(active,{stage:e.target.value})}>{stages.map(s=><option key={s}>{s}</option>)}</select></h2>
-      <input placeholder="Private notes" value={active.notes} onChange={e=>change(active,{notes:e.target.value})}/>
-      <div className="tools"><button disabled={blocked(d,selected)} onClick={()=>change(active,{consent:!active.consent})}>{blocked(d,selected)?'Opted out':active.consent?'Consent recorded ✓':'Record consent'}</button><button onClick={()=>change(active,{human:!active.human})}>{active.human?'Resume rules':'Human handover'}</button><button onClick={()=>go(20)}>New order / lead</button><button disabled={busy} onClick={extract}>Extract with AI</button><button onClick={()=>go(21)}>Follow up</button></div>
-      <input placeholder="Contact list" value={active.list||''} onChange={e=>change(active,{list:e.target.value})}/>
-      {d.queue.some(t=>t.phone===selected)&&outbox(d.queue.filter(t=>t.phone===selected))}
-      <div className="thread">{thread.map((m,i)=><div key={i} className={m.out?'out':''}>{m.text}{m.attachment&&<button disabled={busy} onClick={async()=>{wait(true);try{const analysis=await bridge?.media({uid:m.uid,base:d.base,key,model:m.attachment==='voice'?d.voiceModel:d.model});if(analysis)set(old=>({...old,messages:old.messages.map(x=>x.uid===m.uid?{...x,analysis}:x)}))}catch(e){notice(String(e))}finally{wait(false)}}}>Analyze {m.attachment}</button>}{m.analysis&&<p>{m.analysis}</p>}<small>{m.live?(m.receipt||0)>=4?'Read':(m.receipt||0)>=3?'Delivered':'Sent':m.out?m.auto?'Rule preview':'Simulated':m.uid?'Received':'Test input'} · {new Date(m.time).toLocaleTimeString()}</small></div>)}</div>
-      <textarea placeholder="Type a test message or draft…" value={draft} onChange={e=>setDraft(e.target.value)}/>
-      <div className="tools"><button className="dark" disabled={!draft.trim()||blocked(d,selected)} onClick={()=>{queue(makeTask(selected,draft,'Manual'));setDraft('')}}>Queue reply</button>
-      {d.products.map(x=><button key={x.id} disabled={blocked(d,selected)} onClick={()=>queue(makeTask(selected,x.name+' · ₹'+x.price,'Product',Date.now(),x.photo))}>{x.name} · ₹{x.price}</button>)}</div>
-      <form onSubmit={e=>e.preventDefault()}><button disabled={!draft.trim()} onClick={()=>{set(receive(d,active,draft));setDraft('')}}>Test incoming</button>
-      <button disabled={busy} onClick={ai}>{busy?'Drafting…':'AI draft'}</button><button className="dark" disabled={!draft.trim()} onClick={()=>{patch({messages:[...d.messages,{phone:selected,text:draft,time:Date.now(),out:true}]});setDraft('')}}>Simulate reply</button></form></>:<p>Add a contact or link a test number to start.</p>}</article></section>}
+    {p===4&&<section className="inbox4">
+     <section className="roster"><h2>Chats<button onClick={()=>go(7)}>New chat</button></h2>
+      <label><Search size={17}/><input placeholder="Search name or number" value={query} onChange={e=>filter(e.target.value)}/></label>
+      <div className="tabs">{['All','Unread','AI paused'].map(x=><button key={x} className={tab===x?'on':''} onClick={()=>choose(x)}>{x}{x==='Unread'?' '+pending:''}</button>)}</div>
+      <div className="scroll">{threads.map(c=>{const m=latest.get(c.phone);return <button key={c.phone} className={'threadLink '+(c===active?'on':'')} onClick={()=>{pick(c.phone);detail(false);attach(undefined)}}>
+       <b className="initial">{c.name[0]?.toUpperCase()}</b><div className="grow"><strong>{c.name}</strong><small>{m?.out?'✓ ':''}{m?.text||c.phone}</small></div>
+       <div><small>{m?new Date(m.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):''}</small>{unread.has(c.phone)&&<b className="count">{unread.get(c.phone)}</b>}</div></button>})}
+       {!threads.length&&<p>No matching chats.</p>}</div>
+     </section>
+     <section className="conversation">{active?<><div className="peer"><b className="initial">{active.name[0]}</b><div className="grow"><strong>{active.name}</strong><small>{selected} · {active.stage} {active.owner?' · '+active.owner:''}</small></div>
+       <button className="outline" onClick={()=>{if(!paused(active)&&permits[selected]>now)void approve(selected);change(active,{pauseUntil:paused(active)?0:Date.now()+86400000,human:false,cursor:undefined})}}>{paused(active)?'Resume AI':'Pause AI 24 h'}</button><button onClick={()=>detail(!details)}>{details?'Close':'Details'}</button></div>
+       {live&&selected.includes('/')&&!selected.endsWith('@g.us')&&<div className="tabs"><button disabled={!(permits[selected]>now)&&(!active.consent||paused(active))} onClick={()=>approve(selected)}>{permits[selected]>now?'Stop automatic replies':'Enable automatic replies · 1 hour'}</button></div>}
+       {details&&<div className="customer"><div className="fields"><select value={active.stage} onChange={e=>change(active,{stage:e.target.value})}>{stages.map(s=><option key={s}>{s}</option>)}</select>
+       <select aria-label="AI agent" value={active.profile||''} onChange={e=>change(active,{profile:e.target.value})}><option value="">Default agent</option>{d.profiles?.map(a=><option value={a.id} key={a.id}>{a.name}</option>)}</select>
+       <input placeholder="Private notes" value={active.notes} onChange={e=>change(active,{notes:e.target.value})}/><input placeholder="Contact list" value={active.list||''} onChange={e=>change(active,{list:e.target.value})}/>
+       <input placeholder="Assign staff member" value={active.owner||''} onChange={e=>change(active,{owner:e.target.value})}/></div>
+       <div className="tools"><button disabled={blocked(d,selected)} onClick={()=>change(active,{consent:!active.consent})}>{blocked(d,selected)?'Opted out':active.consent?'Consent recorded ✓':'Record consent'}</button><button onClick={()=>change(active,{human:!active.human,pauseUntil:0})}>{active.human?'Resume rules':'Human handover'}</button><button onClick={()=>go(20)}>New order</button><button disabled={busy} onClick={extract}>Extract with AI</button><button onClick={()=>go(21)}>Follow up</button></div>
+       {d.products.map(x=><button key={x.id} disabled={blocked(d,selected)} onClick={()=>queue(makeTask(selected,x.name+' · ₹'+x.price,'Product',Date.now(),x.photo))}>{x.name} · ₹{x.price}</button>)}</div>}
+      <div className="thread">{thread.map((m,i)=><div key={i} className={m.out?'out':''}>{m.auto&&<small>Automated reply</small>}{m.text}{m.attachment&&<button disabled={busy} onClick={async()=>{wait(true);try{const analysis=await bridge?.media({uid:m.uid,base:d.base,key,model:m.attachment==='voice'?d.voiceModel:d.model});if(analysis)set(old=>({...old,messages:old.messages.map(x=>x.uid===m.uid?{...x,analysis}:x)}))}catch(e){notice(String(e))}finally{wait(false)}}}>Analyze {m.attachment}</button>}{m.analysis&&<p>{m.analysis}</p>}<small>{m.live?(m.receipt||0)>=4?'Read':(m.receipt||0)>=3?'Delivered':'Sent':m.out?m.auto?'Rule preview':'Simulated':m.uid?'Received':'Test input'} · {new Date(m.time).toLocaleTimeString()}</small></div>)}</div>
+      {d.queue.some(t=>t.phone===selected)&&<div className="pending">{outbox(d.queue.filter(t=>t.phone===selected))}</div>}
+      <div className="composer">
+       <div className="tools"><button disabled={busy||paused(active)} onClick={ai}>{busy?'Drafting…':'AI draft'}</button>
+       <button disabled={!draft.trim()} onClick={()=>{set(receive(d,active,draft));setDraft('')}}>Test incoming</button>
+       <button disabled={!draft.trim()} onClick={()=>{patch({messages:[...d.messages,{phone:selected,text:draft,time:Date.now(),out:true}]});setDraft('')}}>Simulate reply</button>
+       <select aria-label="Saved replies" value="" onChange={e=>setDraft(personalize(e.target.value,active))}><option value="">Saved replies</option>{d.snippets?.map((x,i)=><option key={i} value={x.body}>{x.title}</option>)}</select>
+       {attachment&&<button onClick={()=>attach(undefined)}>{attachment.name} ×</button>}</div>
+       <div className="peer"><label className="clip" title="Attach a file"><Paperclip size={19}/><input hidden type="file" accept=".jpg,.jpeg,.webp,.png,.mp4,.txt,.pdf" onChange={async e=>{const f=e.target.files?.[0];e.target.value='';attach(await fileData(f))}}/></label>
+       <textarea rows={2} placeholder="Type a test message or draft…" value={draft} onChange={e=>setDraft(e.target.value)}/>
+       <button className="dark" disabled={(!draft.trim()&&!attachment)||blocked(d,selected)} onClick={()=>{queue({...makeTask(selected,draft,'Manual'),file:attachment});setDraft('');attach(undefined)}}><Send size={16}/>Queue</button></div></div>
+     </>:<div className="emptyChat"><MessageCircle size={42}/><h2>Your chats will appear here</h2><p>Connect a number or add a contact to start.</p><button onClick={()=>go(1)}>Manage numbers</button><button onClick={()=>go(7)}>Add contact</button></div>}</section></section>}
+    {p===25&&<><section className="cards">{['AI drafts','In review','AI paused','Assigned agents'].map((x,i)=><button key={x} onClick={()=>go([16,18,4,26][i])}>{x}<strong>{[d.audit.length,d.queue.filter(t=>t.source==='AI').length,contacts.filter(c=>paused(c)).length,d.profiles?.length||0][i]}</strong></button>)}</section>
+      <article><h2>AI activity<button onClick={()=>go(15)}>Provider settings</button></h2><p>{aiAllowed?'Generating drafts for new messages':'Manual drafts only'} · {d.model||'Choose a model'}</p>{d.audit.slice(0,30).map((x,i)=><div key={i} className="line">{x}</div>)}</article></>}
+    {p===26&&<Agents d={d} patch={patch}/>}
+    {p===27&&<article><h2>Saved replies</h2><p>Insert a reply in Chats. Use {'{name}'} to personalize.</p>
+      <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);patch({snippets:[...d.snippets||[],{title:String(f.get('title')),body:String(f.get('body'))}]});e.currentTarget.reset()}}>
+      <input required name="title" placeholder="Title"/><textarea required name="body" placeholder="Message"/><button className="dark">Save reply</button></form>
+      {d.snippets?.map((x,i)=><div className="line" key={i}><b>{x.title}</b><p className="grow">{x.body}</p><button onClick={()=>patch({snippets:d.snippets?.filter(s=>s!==x)})}>Remove</button></div>)}</article>}
+    {p===21&&<article><h2>Automatic price reminder</h2><p>Hours after a price enquiry, for consenting contacts. Zero disables new reminders. A new reply clears the pending reminder.</p>
+    <input type="number" min="0" max="720" value={d.followHours||0} onChange={e=>patch({followHours:Math.max(0,Math.min(720,+e.target.value))})}/><textarea value={d.followText||''} placeholder="Do you have any questions about the quote?" onChange={e=>patch({followText:e.target.value})}/></article>}
+    {p===14&&<Studio d={d} patch={patch}/>}
     {p===9&&<><article><h2>{idx<0?'New campaign':'Edit campaign'}</h2><form onSubmit={e=>{e.preventDefault();const saved={...job,id:job.id||id(),queued:false};patch({jobs:idx<0?[...d.jobs,saved]:d.jobs.map((x,i)=>i===idx?saved:x),queue:d.queue.filter(t=>t.job!==saved.id)});campaign();notice('Saved. Set a date to queue for review automatically.')}}>
     <input required placeholder="Campaign name" value={job.name} onChange={e=>edit({...job,name:e.target.value})}/>
     <select aria-label="Audience" value={job.group} onChange={e=>edit({...job,group:e.target.value})}>{['All',...stages,...new Set(contacts.filter(c=>c.list).map(c=>'List · '+c.list))].map(s=><option key={s}>{s}</option>)}</select>
     <input aria-label="Optional review date" type="datetime-local" value={job.when} onChange={e=>edit({...job,when:e.target.value})}/>
     <textarea required placeholder="Hi {name}, …" value={job.text} onChange={e=>edit({...job,text:e.target.value})}/>
     <select value={job.repeat||'Once'} onChange={e=>edit({...job,repeat:e.target.value})}><option>Once</option><option>Daily</option><option>Weekly</option></select>
-    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={async e=>{const photo=await picture(e.target.files?.[0]);edit(old=>({...old,photo}))}}/>
+    <input type="file" accept=".jpg,.jpeg,.webp,.png,.mp4,.txt,.pdf" onChange={async e=>{const file=await fileData(e.target.files?.[0]);edit(old=>({...old,file,photo:undefined}))}}/>
+    {(job.file||job.photo)&&<button type="button" onClick={()=>edit({...job,file:undefined,photo:undefined})}>Remove {job.file?.name||'photo'}</button>}
     <button type="button" onClick={()=>{const dt=new Date();edit({...job,when:new Date(+dt-dt.getTimezoneOffset()*60000).toISOString().slice(0,16)})}}>Set time to now</button>
     <button className="dark">Save draft</button></form>
+    <p>Use {'{name}'} and {'{Hello|Hi}'} for variations. Queue spacing in seconds applies across campaigns.</p><input type="number" min="0" value={d.pace||0} onChange={e=>patch({pace:Math.max(0,Number(e.target.value))})}/>
     <p>Preview · {audience(d,job).length} consenting contacts · queues for review</p>
-    {audience(d,job).slice(0,3).map(c=><p key={c.phone}>{c.name} — {job.text.replaceAll('{name}',()=>c.name)}</p>)}</article><article><h2>Saved campaigns</h2>{jobs}</article></>}
-    {(p===12)&&<article><h2>Campaign review calendar<button onClick={()=>campaign()}>New schedule</button></h2><p>Due campaigns enter the Outbox when NX is open. Each delivery requires confirmation.</p>{schedules}</article>}
+    {audience(d,job).slice(0,3).map(c=><p key={c.phone}>{c.name} — {personalize(job.text,c)}</p>)}</article><article><h2>Saved campaigns</h2>{jobs}</article></>}
+    {(p===12)&&<article><h2>Campaign review calendar<button onClick={()=>campaign()}>New schedule</button></h2><p>Due campaigns enter the Outbox when NX is open. Review individual drafts or approve a batch in Outbox.</p>{schedules}</article>}
     {p===13&&<article><h2>Keyword rules</h2><p>First matching rule creates a draft in the Outbox. Use {'{name}'} for the contact name.</p>
       <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget),word=String(f.get('word')).trim(),reply=String(f.get('reply')).trim();if(word&&reply){patch({rules:[...d.rules,{word,reply,on:true}]});e.currentTarget.reset()}}}><input required name="word" placeholder="Keyword"/><input required name="reply" placeholder="Reply"/><button className="dark">Add rule</button></form>
       {d.rules.map((r,i)=><div key={i} className="line"><b>{r.word}</b><span className="grow">{r.reply}</span><button onClick={()=>patch({rules:d.rules.map(x=>x===r?{...r,on:!r.on}:x)})}>{r.on?'Pause':'Enable'}</button><button onClick={()=>patch({rules:d.rules.filter(x=>x!==r)})}>Delete</button></div>)}</article>}
     {p===15&&<article><h2>AI assistant<button onClick={()=>go(4)}>Open chats</button></h2><p>Use an OpenAI-compatible Chat Completions endpoint. Recent conversation context and business details are shared after confirmation. Drafts stay in the composer.</p>
-    <button onClick={()=>{allowAI(false);secret('');patch({base:'http://127.0.0.1:11434/v1'})}}>Use local Ollama</button>
+    <div className="tools">{Object.entries({'Ollama':'http://127.0.0.1:11434/v1','OpenAI':'https://api.openai.com/v1','Gemini':'https://generativelanguage.googleapis.com/v1beta/openai','Claude':'https://api.anthropic.com/v1','Grok':'https://api.x.ai/v1','LM Studio':'http://127.0.0.1:1234/v1'}).map(([title,base])=><button className={d.base===base?'on':''} key={title} onClick={()=>{allowAI(false);secret('');patch({base,model:''})}}>{title}</button>)}
+    <button className="outline" disabled={busy||!d.model||!bridge} onClick={async()=>{if(!confirm('Send a short test prompt to '+d.base+'?'))return;wait(true);try{const result=await bridge?.draft({base:d.base,key,model:d.model,prompt:'Answer with OK'});notice('Provider response: '+result?.slice(0,100))}catch(e){notice(String(e))}finally{wait(false)}}}>{busy?'Checking…':'Test connection'}</button></div>
     <p>Base URL including /v1</p><input value={d.base} onChange={e=>{allowAI(false);secret('');patch({base:e.target.value})}}/><p>Model ID</p><input value={d.model} onChange={e=>patch({model:e.target.value})}/><p>Voice transcription model · optional</p><input value={d.voiceModel||''} onChange={e=>patch({voiceModel:e.target.value})}/><p>API key · memory only</p><input type="password" autoComplete="off" value={key} onChange={e=>secret(e.target.value)}/></article>}
     {p===16&&<article>{d.audit.map((a,i)=><p key={i}>{a}</p>)}<h2>Message activity</h2>{!d.messages.length&&<p>No activity recorded.</p>}{[...d.messages].reverse().map((m,i)=><div className="line" key={i}><small>{new Date(m.time).toLocaleString()}</small><b>{m.live?(m.receipt||0)>=4?'Read':(m.receipt||0)>=3?'Delivered':'Sent':m.live?'Sent':m.out?m.auto?'Rule preview':'Simulated':m.uid?'Incoming':'Test'}</b>{m.text}</div>)}</article>}
     {p===1&&<article><h2>Official WhatsApp Cloud API · session</h2><p>Optional outbound text for eligible conversations in your service window. No inbound webhook. Use the Cloud button on a numeric contact’s draft. Keep the access token private.</p>
@@ -274,42 +378,47 @@ export default function App(){
     <textarea name="text" placeholder="Post or reply text"/><input placeholder="Public HTTPS image URL for Instagram" name="image"/><button className="dark">Review request</button></form></article>}
     {p===17&&<>
       <section className="pair"><article><h2>Delivery controls <span className={live?'amber':'green'}>{live?'Live review':'Protected'}</span></h2>
-      <p>Live review resets on restart. Each message requires your approval, consent and a connected sender.</p>
+      <p>Live review resets on restart. One-hour automation and batch permissions are separate. All sends require consent and a connected sender.</p>
       <form onSubmit={e=>e.preventDefault()}><button className="dark" disabled={!bridge||failed} onClick={()=>bridge?.live(!live).then(arm).catch(e=>notice(String(e)))}>{live?'Return to protected mode':'Enable live review'}</button><button onClick={()=>go(18)}>Outbox ({d.queue.length})</button></form>
       <div className="fields">{(['limit','start','end','delay'] as const).map((k,i)=><div key={k}><p>{['Daily attempts','From hour','Until hour','Review timer · seconds'][i]}</p><input type="number" min={0} max={[500,23,24,3600][i]} value={d[k]} onChange={e=>patch({[k]:Math.min([500,23,24,3600][i],Math.max(0,Math.floor(+e.target.value)))})}/></div>)}</div>
       {d.start>=d.end&&<p>Sending paused. End hour must be later than start hour.</p>}
       <p>Sender for imported contacts</p><select value={sender} onChange={e=>patch({sender:e.target.value})}>{d.numbers.map(n=><option key={n.id} value={n.id}>{n.name}</option>)}</select></article>
-      <article><h2>Workspace</h2><p>Local database · {contacts.length} contacts · {d.messages.length} messages</p>{[1,15,19,20,23,24].map(i=><button key={i} className="line" onClick={()=>go(i)}>{pages[i]} →</button>)}<button onClick={()=>{agree(false);patch({accepted:false});go(0);arm(false);bridge?.live(false)}}>Review safety note</button></article></section>
+      <article><h2>Workspace</h2><p>Local database · {contacts.length} contacts · {d.messages.length} messages</p>{[1,15,19,20,23,24].map(i=><button key={i} className="line" onClick={()=>go(i)}>{pages[i]} →</button>)}<button onClick={()=>{agree(false);patch({accepted:false});allowAI(false);go(0);arm(false);bridge?.live(false)}}>Review safety note</button></article></section>
+      <article><h2>Local snapshots<button disabled={!bridge||busy||failed} onClick={async()=>{if(!bridge)return;wait(true);try{await bridge.backup();showBackups(await bridge.backups());notice('Snapshot created')}catch(e){notice(String(e))}finally{wait(false)}}}>Create backup</button></h2><p>The latest five are kept inside the workspace database. Export a separate copy for device recovery.</p>
+      {snapshots.map(x=><div className="line" key={x.id}><strong>{new Date(x.created).toLocaleString()}</strong>{Math.ceil(x.bytes/1024)} KB<button disabled={live||busy||aiAllowed||linked>0} onClick={async()=>{wait(true);try{if(await bridge?.restore(x.id))window.location.reload()}catch(e){notice(String(e))}finally{wait(false)}}}>Restore</button></div>)}</article>
       <article><h2>Data and backups</h2><p>Exports contain private conversations and images. Store them securely.</p><button onClick={()=>download('nx-workspace.json',JSON.stringify(d))}>Export workspace JSON</button><button onClick={()=>exportRows([['Name','Phone','Stage','List'],...contacts.map(c=>[c.name,c.phone,c.stage,c.list||''])])}>Export contacts CSV</button><button onClick={()=>exportRows([reportHead,...reports])}>Export reports</button></article>
     </>}
-    {p===18&&<article><h2>Review queue · {d.queue.length}<button onClick={()=>go(17)}>Delivery settings</button></h2><p>{live?'Confirm the exact recipient and text in the desktop dialog.':'Protected mode. No messages leave the outbox.'}</p>{outbox(d.queue)}</article>}
+    {p===18&&d.mcp&&d.mcpDrafts&&<article><h2>Agent proposals<button onClick={()=>bridge?.proposals().then(suggest)}>Refresh</button></h2>
+     {proposals.map(x=><div className="line" key={x.id}><b>{who(x.phone)}</b><span className="grow">{x.body}</span><button onClick={()=>{pick(x.phone);write(old=>({...old,[x.phone]:x.body}));go(4)}}>Edit in chat</button><button onClick={async()=>{await bridge?.dismiss(x.id);suggest(old=>old.filter(y=>y.id!==x.id))}}>Dismiss</button></div>)}</article>}
+    {p===18&&<article><h2>Review queue · {d.queue.length}<button onClick={()=>go(17)}>Delivery settings</button></h2><p>{live?'Confirm the exact recipient and text in the desktop dialog.':'Protected mode. No messages leave the outbox.'}</p>{live&&d.jobs.filter(j=>j.id&&!j.paused&&d.queue.some(t=>t.job===j.id)).map(j=><button key={j.id} onClick={()=>approve(j.id!,true)}>{permits[j.id!]>now?'Revoke all approvals':'Review batch'} · {j.name}</button>)}{outbox(d.queue)}</article>}
     {p===17&&<>
       <article><h2>Google Sheets · append export</h2><p>Use a dedicated sheet. Rows append to the first tab and repeated exports create duplicates. The OAuth access token stays in memory.</p>
       <form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const type=String(f.get('data'))
       const values=type==='Reports'?[reportHead,...reports]:type==='Contacts'?[['Name','Phone','Stage'],...contacts.map(c=>[c.name,c.phone,c.stage])]:type==='AI activity'?[['AI history'],...d.audit.map(a=>[a])]:[['Type','Customer','Details','Amount','Status','When'],...d.tickets.map(t=>[t.kind,who(t.phone),t.title,t.amount,t.state,t.when])]
       try{const count=await bridge?.export({sheet:String(f.get('sheet')),token:String(f.get('token')),values});notice(count?count+' rows appended':'Cancelled')}catch(e){notice(String(e))}}}>
       <input required placeholder="Spreadsheet ID" name="sheet"/><input required name="token" type="password" placeholder="Google access token"/><select name="data">{['Reports','Contacts','Business records','AI activity'].map(x=><option key={x}>{x}</option>)}</select><button className="dark">Review export</button></form></article>
-      <article><h2>Local MCP · read only</h2><p>Allows a local MCP client to read conversation history, records, business info and campaign summaries. Your client may share this data with its AI provider. No remote listener.</p>
-      <button onClick={()=>{if(d.mcp||confirm('Allow your local agent to read business and chat data?'))patch({mcp:!d.mcp})}}>{d.mcp?'Disable agent access':'Enable read access'}</button>
+      <article><h2>Local MCP · permissions</h2><p>Allows a local MCP client to read conversation history, records, business info and campaign summaries. Your client may share this data with its AI provider. No remote listener.</p>
+      <button onClick={()=>{if(d.mcp||confirm('Allow your local agent to read business and chat data?'))patch({mcp:!d.mcp,mcpDrafts:false})}}>{d.mcp?'Disable agent access':'Enable read access'}</button>
+       {d.mcp&&<button onClick={()=>patch({mcpDrafts:!d.mcpDrafts})}>{d.mcpDrafts?'Stop draft proposals':'Allow draft proposals'}</button>}
       {d.mcp&&<button onClick={async()=>{const args=await bridge?.mcp();if(args){await navigator.clipboard.writeText(JSON.stringify({mcpServers:{nx:{command:'node',args}}},null,2));notice('MCP JSON copied.')}}}>Copy MCP configuration</button>}</article>
     </>}
     {p===19&&<><article><h2>Product library</h2><p>Type a product name in an incoming message to prepare its photo and price.</p>
-    <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);patch({products:[...d.products,{id:id(),name:String(f.get('name')),price:Number(f.get('price')),photo}]});image('');e.currentTarget.reset()}}>
-      <input required name="name" placeholder="Product or service"/><input name="price" required type="number" step=".01" min="0" placeholder="Price ₹"/>
-      <input type="file" accept="image/png,image/webp,image/jpeg" onChange={async e=>image(await picture(e.target.files?.[0]))}/><button className="dark">Add product</button></form></article>
-    <section className="cards">{d.products.map(x=><article key={x.id}>{x.photo&&<img className="product" src={x.photo} alt={x.name}/>}<h2>{x.name}</h2><p>₹{x.price}</p><button onClick={()=>patch({products:d.products.filter(y=>x!==y)})}>Remove</button></article>)}</section></>}
-    {(p===20||p===21)&&<article><h2>{p===21?'Follow-up reminders':'Business records'}<button onClick={()=>go(4)}>Open chats</button></h2>
+    <form key={editing} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const updated={id:item?.id||id(),name:String(f.get('name')).trim(),price:Number(f.get('price')),photo:photo||item?.photo||''};if(!updated.name)return;patch({products:item?d.products.map(x=>x===item?updated:x):[...d.products,updated]});image('');changeItem('');e.currentTarget.reset()}}>
+      <input required name="name" defaultValue={item?.name} placeholder="Product or service"/><input defaultValue={item?.price} name="price" required type="number" step=".01" min="0" placeholder="Price ₹"/>
+      <input type="file" accept="image/png,image/webp,image/jpeg" onChange={async e=>image(await picture(e.target.files?.[0]))}/><button className="dark">{item?'Save changes':'Add product'}</button>{item&&<button type="button" onClick={()=>{image('');changeItem('')}}>Cancel</button>}</form></article>
+    <section className="cards">{d.products.map(x=><article key={x.id}>{x.photo&&<img className="product" src={x.photo} alt={x.name}/>}<h2>{x.name}</h2><p>₹{x.price}</p><button onClick={()=>{image('');changeItem(x.id);document.querySelector('#nx main')?.scrollTo(0,0)}}>Edit</button><button onClick={()=>{if(confirm('Remove '+x.name+' from the catalog?')){patch({products:d.products.filter(y=>x!==y)});if(x===item){changeItem('');image('')}}}}>Remove</button></article>)}</section></>}
+    {([20,21,28,29].includes(p))&&<article><h2>{p===21?'Follow-up reminders':pages[p]}<button onClick={()=>go(4)}>Open chats</button></h2>
     {!active?<p>Add a contact first.</p>:<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget),when=String(f.get('when')),title=String(f.get('title'))
       if(p===21){if(blocked(d,selected))return notice('Opted out');queue(makeTask(selected,title,'Price follow-up',Date.parse(when)));go(18)}
       else patch({tickets:[{id:id(),kind,phone:selected,title,amount:Number(f.get('amount')),when,state:'New',time:Date.now()},...d.tickets]})
       e.currentTarget.reset()}}>
       <select value={selected} onChange={e=>pick(e.target.value)}>{contacts.map(c=><option key={c.phone} value={c.phone}>{c.name}</option>)}</select>
-      {p===20&&<select value={kind} onChange={e=>category(e.target.value)}>{['Order','Booking','Lead'].map(s=><option key={s}>{s}</option>)}</select>}
-      <input name="title" required placeholder={p===21?'Reminder text':'Description'}/>{p===20&&<input type="number" min="0" step=".01" name="amount" placeholder="Amount ₹"/>}
+      {p!==21&&<select value={kind} onChange={e=>go(e.target.value==='Booking'?28:e.target.value==='Lead'?29:20)}>{['Order','Booking','Lead'].map(s=><option key={s}>{s}</option>)}</select>}
+      <input name="title" required placeholder={p===21?'Reminder text':'Description'}/>{p!==21&&<input type="number" min="0" step=".01" name="amount" placeholder="Amount ₹"/>}
       <input type="datetime-local" required={p===21||kind==='Booking'} name="when"/><button className="dark">Save</button></form>}
-      {p===21?outbox(d.queue.filter(t=>['Price follow-up','Review request'].includes(t.source))):d.tickets.map(t=><div key={t.id} className="line"><b>{t.kind} · {who(t.phone)}</b><span className="grow">{t.title} · ₹{t.amount}<small>{t.when.replace('T',' ')}</small></span><select value={t.state} onChange={e=>record(t,e.target.value)}>{['New','Confirmed','Qualified','Packed','Shipped','Delivered','Completed','Cancelled'].map(x=><option key={x}>{x}</option>)}</select></div>)}</article>}
+      {p===21?outbox(d.queue.filter(t=>['Price follow-up','Review request'].includes(t.source))):d.tickets.filter(t=>t.kind===kind).map(t=><div key={t.id} className="line"><b>{t.kind} · {who(t.phone)}</b><span className="grow">{t.title} · ₹{t.amount}<small>{t.when.replace('T',' ')}</small></span><select value={t.state} onChange={e=>record(t,e.target.value)}>{['New','Confirmed','Qualified','Packed','Shipped','Delivered','Completed','Cancelled'].map(x=><option key={x}>{x}</option>)}</select></div>)}</article>}
     {p===22&&<article><h2>Last 30 days<button onClick={()=>exportRows([reportHead,...reports])}>Export CSV</button></h2><p>Delivered revenue is grouped by order creation date.</p><table><thead><tr>{reportHead.map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{reports.map(r=><tr key={r[0]}>{r.map((x,i)=><td key={i}>{x}</td>)}</tr>)}</tbody></table></article>}
-    {(p===23||p===15)&&<article><h2>Business knowledge</h2><p>Import a saved web page or text file. Check the content before requesting drafts.</p>
+    {(p===23||p===15)&&<article><h2>Business knowledge</h2><form onSubmit={e=>{e.preventDefault();void importSite()}}><input required type="url" placeholder="https://your-business.com" value={site} onChange={e=>website(e.target.value)}/><button disabled={progress}>{progress?'Reading…':'Read website'}</button></form><small>{d.sourceURL}</small><p>Import a saved web page or text file. Check the content before requesting drafts.</p>
     <input type="file" accept=".htm,.html,.txt,.md" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;const raw=await f.text();const template=document.createElement('template');template.innerHTML=raw;template.content.querySelectorAll('script,style,nav,noscript,iframe,svg').forEach(el=>el.remove());const text=/\.html?$/i.test(f.name)?template.content.textContent||'':raw;patch({info:(d.info+'\n'+text.replace(/\s+/g,' ').slice(0,16000)).trim()})}}/><p>Prices, service area, policies and hours used by AI drafts.</p><textarea value={d.info} onChange={e=>patch({info:e.target.value})}/><p>Agent instructions</p><textarea value={d.agent} onChange={e=>patch({agent:e.target.value})}/>
       <button onClick={()=>{if(aiAllowed)return allowAI(false);if(!d.model||!d.base)return notice('Set the model and URL first.');if(confirm('Automatically share recent incoming chats, product prices and business info with '+d.base+' for drafts this session?')){aiStart.current=Date.now();allowAI(true)}}}>{aiAllowed?'Stop automatic drafts':'Enable AI drafts for this session'}</button><button onClick={()=>go(15)}>Provider settings</button></article>}
     {p===24&&<article><h2>Opt-out list</h2><p>Exact identifiers are blocked across linked senders. WhatsApp privacy IDs and phone numbers may differ.</p><form onSubmit={e=>{e.preventDefault();const val=String(new FormData(e.currentTarget).get('num')).trim();if(val)set(optOut(d,val));e.currentTarget.reset()}}><input name="num" required pattern="[0-9]{7,15}" placeholder="Country code + digits only"/><button className="dark">Block</button></form>
