@@ -10,7 +10,7 @@ import {scopeDrafts,simulateTasks,paused,profile,personalize,type Attachment,def
 type Update={attachment?:string,receipt?:number,id:string,status:string,qr?:string,jid?:string,body?:string,name?:string,uid?:string}
 type Snapshot={id:number,created:number,bytes:number}
 type Proposal={id:string,phone:string,body:string,created:number}
-type Bridge={models:(v:Record<string,string>)=>Promise<string[]>,backups:()=>Promise<Snapshot[]>,backup:()=>Promise<number>,restore:(id:number)=>Promise<boolean>,proposals:()=>Promise<Proposal[]>,dismiss:(id:string)=>Promise<void>,page:(url:string)=>Promise<string>,health:()=>Promise<Record<string,{sent:number,failed:number,attempts:number}>>,check:(req:unknown)=>Promise<boolean>,media:(req:unknown)=>Promise<string>,read:()=>string|null,write:(s:string)=>Promise<void>,live:(b:boolean)=>Promise<boolean>,mcp:()=>Promise<string[]>,export:(req:unknown)=>Promise<number>,graph:(req:unknown)=>Promise<{id:string}|{title:string,body:string}[]|null>,permit:(req:unknown)=>Promise<number>,send:(id:string,cloud?:unknown,automatic?:boolean)=>Promise<{uid:string,sender:string}|null>,groups:(id:string)=>Promise<{name:string,id:string}[]>,listen:(fn:(u:Update)=>void)=>()=>void,state:()=>Promise<Update[]>,connect:(id:string)=>Promise<void>,stop:(id:string)=>Promise<void>,draft:(req:Record<string,string>)=>Promise<string>}
+type Bridge={phone?:boolean,models:(v:Record<string,string>)=>Promise<string[]>,backups:()=>Promise<Snapshot[]>,backup:()=>Promise<number>,restore:(id:number)=>Promise<boolean>,proposals:()=>Promise<Proposal[]>,dismiss:(id:string)=>Promise<void>,page:(url:string)=>Promise<string>,health:()=>Promise<Record<string,{sent:number,failed:number,attempts:number}>>,check:(req:unknown)=>Promise<boolean>,media:(req:unknown)=>Promise<string>,read:()=>string|null,write:(s:string)=>Promise<void>,live:(b:boolean)=>Promise<boolean>,mcp:()=>Promise<string[]>,export:(req:unknown)=>Promise<number>,graph:(req:unknown)=>Promise<{id:string}|{title:string,body:string}[]|null>,permit:(req:unknown)=>Promise<number>,send:(id:string,cloud?:unknown,automatic?:boolean)=>Promise<{uid:string,sender:string}|null>,groups:(id:string)=>Promise<{name:string,id:string}[]>,listen:(fn:(u:Update)=>void)=>()=>void,state:()=>Promise<Update[]>,connect:(id:string)=>Promise<void>,stop:(id:string)=>Promise<void>,draft:(req:Record<string,string>)=>Promise<string>}
 const bridge=(window as Window & {nxDesktop?:Bridge}).nxDesktop
 const pages=['Dashboard','Numbers','Facebook & Instagram','Content planner','Chats','Pipeline','Comments','Contacts','Grabbers','Campaigns','Group sender','Status','Schedules','Auto-reply','Flows','AI assistant','Activity','Settings','Outbox','Products','Orders','Follow-ups','Reports','Knowledge','Opt-outs','AI dashboard','AI agents','Saved replies','Bookings','Leads']
 const icons=[LayoutDashboard,Smartphone,Share2,CalendarDays,MessageCircle,Columns3,MessagesSquare,Users,Download,Send,UsersRound,CircleDashed,Clock,Reply,Workflow,Sparkles,History,Settings2,Send,Box,Notebook,CalendarClock,ChartColumn,BookOpen,Ban,Sparkles,UsersRound,Notebook,CalendarDays,Users]
@@ -31,7 +31,7 @@ export default function App(){
     const liveAtCreation=modeRef.current
     setData(old=>scopeDrafts(old,typeof action==='function'?action(old):action,liveAtCreation))
   }
-  const [p,page]=useState(0),[q,search]=useState(''),[wide,expand]=useState(true)
+  const [p,page]=useState(0),[q,search]=useState(''),[wide,expand]=useState(()=>!window.matchMedia?.('(max-width:800px)').matches)
   const [range,period]=useState(7),[now,tick]=useState(Date.now)
   const [status,update]=useState<Record<string,Update>>({})
   const [phone,pick]=useState(''),[query,filter]=useState(''),[drafts,write]=useState<Record<string,string>>({})
@@ -39,7 +39,7 @@ export default function App(){
   const [key,secret]=useState(''),[busy,wait]=useState(false),[note,notice]=useState(''),[failed,fail]=useState(false)
   const ref=useRef<HTMLInputElement>(null),file=useRef<HTMLInputElement>(null)
   useEffect(()=>{
-    document.title='NX Agent Desktop'
+    document.title=bridge?.phone?'NX Agent Phone':'NX Agent Desktop'
     const timer=setInterval(()=>tick(Date.now()),1000)
     const keydown=(e:KeyboardEvent)=>{if(e.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName||'')){e.preventDefault();expand(true);setTimeout(()=>ref.current?.focus(),50)}}
     document.addEventListener('keydown',keydown)
@@ -58,7 +58,7 @@ export default function App(){
   useEffect(()=>{try{if(bridge)bridge.write(JSON.stringify(d)).then(()=>fail(false)).catch(()=>fail(true));else localStorage.setItem(storage,JSON.stringify(d))}catch{fail(true)}},[d])
   useEffect(()=>{document.querySelector('#nx main')?.scrollTo(0,0)},[p])
   useEffect(()=>{document.querySelector('#nx .thread')?.scrollTo(0,1e8)},[phone,p,d.messages.length])
-  function go(n:number){if(n===4)choose('All');if([20,28,29].includes(n))category(n===20?'Order':n===28?'Booking':'Lead');groupSet([]);page(n);search('');filter('');notice('')}
+  function go(n:number){if(window.matchMedia?.('(max-width:800px)').matches)expand(false);if(n===4)choose('All');if([20,28,29].includes(n))category(n===20?'Order':n===28?'Booking':'Lead');groupSet([]);page(n);search('');filter('');notice('')}
   function patch(change:Partial<DB>){set(old=>({...old,...change}))}
   const contacts=d.contacts, active=contacts.find(c=>c.phone===phone)||contacts[0]
   const selected=active?.phone||''
@@ -296,14 +296,14 @@ export default function App(){
     return ()=>timers.forEach(clearTimeout)
   },[aiAllowed,d.messages,d.model,d.base,d.contacts,d.queue,key,live])
   if(!d.accepted)return <div id="nx" className="welcome"><section>
-    <div className="intro"><h2><Layers color="#0753aa"/> NX Agent Desktop</h2><div><b className="flag">Safety note</b><h1>Before you start</h1><p>Review these settings before connecting your business number.</p></div>
+    <div className="intro"><h2><Layers color="#0753aa"/> NX Agent {bridge?.phone?'Phone':'Desktop'}</h2><div><b className="flag">Safety note</b><h1>Before you start</h1><p>Review these settings before connecting your business number.</p></div>
     <div><strong>Included protections</strong>{['Review before sending','Daily attempt limit','Sending hours','Opt-out list'].map(s=><p key={s}><Check size={16} color="#007958"/> {s}</p>)}</div></div>
     <div className="guide">{[Smartphone,ShieldCheck,Users,Clock,Settings2].map((Icon,i)=><div className="line" key={i}><b className="tile"><Icon size={19}/></b><div className="grow"><strong>{['Connect your own account','Start in Simulation','Respect customer consent','Choose your sending hours','Keep local data private'][i]}</strong><p>{['Scan a QR code from Linked devices. NX uses an unofficial WhatsApp connection.','New messages can arrive. Switch to Live for delivery. Optional one-hour approvals allow automatic sends.','Only mark consent when a customer has agreed. STOP blocks drafts for that address.','The default window is 09:00–19:00 local time, with 20 attempts a day. Change it in Settings.','Chats and linked device sessions remain on this PC. AI requests share context with your chosen provider.'][i]}</p></div></div>)}
     <div className="line"><label><input type="checkbox" checked={agreed} onChange={e=>agree(e.target.checked)}/>I will contact people with permission and respect opt-outs.</label><button className="dark" disabled={!agreed} onClick={()=>patch({accepted:true})}>Continue</button></div></div>
   </section></div>
   return <div id="nx" className={wide?'':'compact'}>
     <div className="rail"><button aria-label="Toggle navigation" onClick={()=>expand(!wide)}><Layers color="#0655b7" size={26}/></button>{[0,1,4,7,9].map(nav)}<div className="grow"/><button className={live?'liveDot':'simDot'} onClick={()=>go(17)} title={live?'Live delivery settings':'Simulation settings'}>{live?'LIVE':'SIM'}</button>{[15,17].map(nav)}</div>
-    {wide&&<aside><div className="brand"><div><strong>NX Agent</strong><small>Desktop workspace</small></div><button aria-label="Collapse navigation" onClick={()=>expand(false)}><PanelLeft size={18}/></button></div>
+    {wide&&<aside><div className="brand"><div><strong>NX Agent</strong><small>{bridge?.phone?'Phone':'Desktop'} workspace</small></div><button aria-label="Collapse navigation" onClick={()=>expand(false)}><PanelLeft size={18}/></button></div>
     <label><Search size={17}/><input ref={ref} value={q} placeholder="Search" onChange={e=>search(e.target.value)}/>/</label>
     <nav>{[0,1,2,3,4,5,6,7,8,9,10,11,27,12,13,14,15,25,26,23,18,19,20,28,29,21,22,24,16,17].map(i=>pages[i].toLowerCase().includes(q.toLowerCase())&&<div key={i}>{groups[i]&&!q&&<h4>{groups[i]}</h4>}{nav(i)}</div>)}</nav>
     <footer><strong><ShieldCheck size={17}/> {changing?'Switching…':'Delivery mode'}</strong>{modePicker}<button onClick={()=>go(18)}>{d.queue.length} in Outbox</button><button onClick={()=>go(1)}>{linked} linked · Manage numbers</button></footer></aside>}

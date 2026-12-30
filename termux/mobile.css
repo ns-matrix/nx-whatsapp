@@ -1,0 +1,48 @@
+#boot{margin:15vh auto;max-width:85%;text-align:center;font:17px system-ui;color:#25436c}
+body[data-offline]::after{content:attr(data-offline);position:fixed;inset:0;z-index:500;background:#0a193ee8;color:white;padding:35vh 8vw;font:18px system-ui;text-align:center}
+@media(max-width:800px){
+#nx{height:100dvh;flex-direction:column-reverse;font-family:system-ui,sans-serif}
+#nx .rail{border:0;border-top:1px solid #dbe2ed;flex-direction:row;width:100%;height:auto;gap:1px;padding:3px 4px calc(3px + env(safe-area-inset-bottom));justify-content:space-around}
+#nx .rail button{padding:10px 7px;min-height:41px}
+#nx .rail button:nth-child(6),#nx .rail .grow{display:none}
+#nx aside,#nx:has(.inboxMain) aside{position:absolute;z-index:8;inset:0 auto 0 0;width:min(88vw,315px);height:100dvh;box-shadow:0 0 0 100vw #11233f66}
+#nx main{padding:14px;gap:12px;min-height:0;overscroll-behavior:contain}
+#nx main:not(.inboxMain)>*{flex-shrink:0}
+#nx .rail{overflow-x:auto;justify-content:space-between}#nx .rail button{flex-shrink:0}
+#nx header{flex-wrap:wrap;gap:6px}
+#nx header>div{flex-basis:100%}
+#nx h1{font-size:25px}
+#nx article,#nx .cards>button{padding:14px;border-radius:15px;overflow:auto}
+#nx .pair,#nx .fields,#nx .studio{grid-template-columns:minmax(0,1fr)}
+#nx .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+#nx .line,#nx .heading,#nx h2{flex-wrap:wrap}
+#nx .line .grow{min-width:105px}
+#nx input,#nx textarea,#nx select{font-size:16px;max-width:100%;scroll-margin:70px}
+#nx label{margin:8px}
+#nx.welcome{display:block;padding:12px;overflow:auto}
+#nx.welcome>section{display:block}
+#nx .intro,#nx .guide{padding:18px;gap:16px}
+#nx .intro>div:last-child{display:none}
+#nx .guide .line{flex-wrap:nowrap}
+#nx .guide .line:last-child{flex-wrap:wrap}
+#nx .guide button{width:100%}
+#nx .inbox4{display:flex;flex-direction:column}
+#nx .inbox4 .roster{flex:none;padding:5px 0;height:auto;border-bottom:1px solid #dbe2ed}
+#nx .roster .tabs{overflow-x:auto;flex-wrap:nowrap}#nx .roster .tabs button{flex:none}
+#nx .roster .scroll{display:flex;overflow-x:auto;max-height:66px}
+#nx .roster .threadLink{width:144px;flex:none;padding:6px;gap:5px}
+#nx .threadLink>div:last-child{display:none}
+#nx .conversation{flex:1}
+#nx .conversation .peer{gap:4px;flex-wrap:wrap}
+#nx .conversation .peer button{padding:8px;font-size:12px}
+#nx .conversation .thread{padding:10px;min-height:60px}
+#nx .conversation .initial{display:none}
+#nx .composer .tools{flex-wrap:nowrap;overflow-x:auto}
+#nx .composer .tools>*{flex:none}
+#nx .inbox4:has(.composer :focus) .roster{display:none}
+#nx .conversation .peer>.grow{overflow:hidden;white-space:nowrap}
+#nx .conversation .customer,#nx .conversation .pending{max-height:23dvh}
+#nx .emptyChat{padding:16px}
+#nx .board{height:340px}
+#nx .inspector{max-height:none}
+}

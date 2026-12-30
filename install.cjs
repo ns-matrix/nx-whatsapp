@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url')
-const files=['electron/main.cjs','electron/store.cjs','electron/provider.cjs','frontend/src/Provider.tsx','electron/page.cjs','electron/permissions.cjs','electron/payload.cjs','frontend/src/Studio.tsx','electron/mcp.cjs','electron/connectors.cjs','frontend/src/business.ts','frontend/src/workbook.ts','electron/preload.cjs','frontend/index.html','frontend/src/main.tsx','frontend/src/App.tsx','frontend/src/nx.css','package.json']
+const files=['electron/main.cjs','electron/runtime.cjs','electron/store.cjs','electron/provider.cjs','frontend/src/Provider.tsx','electron/page.cjs','electron/permissions.cjs','electron/payload.cjs','frontend/src/Studio.tsx','electron/mcp.cjs','electron/connectors.cjs','frontend/src/business.ts','frontend/src/workbook.ts','electron/preload.cjs','frontend/index.html','frontend/src/main.tsx','frontend/src/App.tsx','frontend/src/nx.css','package.json']
 const root=process.cwd(),front=path.join(root,'frontend')
 const backup=path.join(root,'backups','nx-'+Date.now())
 const pkg=JSON.parse(fs.readFileSync('package.json','utf8'))

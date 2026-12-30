@@ -1,4 +1,6 @@
-# NX Agent Desktop 4.1 · Windows
+# NX Agent · Windows and Android
+
+**Android phone** — [Termux setup and troubleshooting](termux/README.md). Run `bash termux/start.sh` from the cloned project in Termux. The browser opens a private local workspace in Simulation. Phone and PC data are separate. The Electron instructions below apply to Windows.
 
 An independent local project for the existing NX Agent workspace. No RS files, license keys or RS activation server are used. This package contains editable source and an update script. It is not a signed Windows installer.
 

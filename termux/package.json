@@ -1,0 +1,8 @@
+{
+ "private":true,
+ "name":"nx-phone",
+ "version":"4.2.0",
+ "dependencies":{"esbuild":"^0.25.0","react":"^19.1.0","react-dom":"^19.1.0","lucide-react":"^1.97.0","pino":"^10.4.0","qrcode":"^1.5.4"},
+ "optionalDependencies":{"baileys":"7.3.0"},
+ "scripts":{"build":"node build.cjs","start":"node server.cjs"}
+}
