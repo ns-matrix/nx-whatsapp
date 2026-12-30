@@ -2,7 +2,7 @@ export type Step={id:string,x:number,y:number,text:string,options:{key:string,to
 export type Script={id:string,name:string,trigger:string,enabled:boolean,steps:Step[]}
 export type Profile={id:string,name:string,instructions:string,model:string}
 export type Attachment={name:string,type:string,data:string}
-export type Features={mcpDrafts?:boolean,scripts?:Script[],profiles?:Profile[],labels?:string[],snippets?:{title:string,body:string}[],staff?:string[],followHours?:number,followText?:string,sourceURL?:string,pace?:number}
+export type Features={provider?:string,mcpDrafts?:boolean,scripts?:Script[],profiles?:Profile[],labels?:string[],snippets?:{title:string,body:string}[],staff?:string[],followHours?:number,followText?:string,sourceURL?:string,pace?:number}
 export const paused=(c:Contact,now=Date.now())=>!!c.human||(c.pauseUntil||0)>now
 export const profile=(d:DB,c:Contact)=>d.profiles?.find(x=>x.id===c.profile)
 export function nextStep(flow:Script,step:string|undefined,input:string){
@@ -15,12 +15,12 @@ export function choices(step:Step){
  return [step.text,...step.options.filter(x=>x.key!=='*').map(o=>'• '+o.key)].join('\n')
 }
 export type Contact={pauseUntil?:number,owner?:string,readAt?:number,profile?:string,cursor?:string,name:string,phone:string,notes:string,stage:string,consent?:boolean,human?:boolean,list?:string,created?:number}
-export type Msg={attachment?:string,analysis?:string,phone:string,text:string,time:number,out:boolean,auto?:boolean,uid?:string,live?:boolean,receipt?:number,sender?:string}
-export type Job={file?:Attachment,name:string,text:string,when:string,group:string,paused:boolean,id?:string,repeat?:string,photo?:string,queued?:boolean}
+export type Msg={simulation?:boolean,attachment?:string,analysis?:string,phone:string,text:string,time:number,out:boolean,auto?:boolean,uid?:string,live?:boolean,receipt?:number,sender?:string}
+export type Job={simulation?:boolean,file?:Attachment,name:string,text:string,when:string,group:string,paused:boolean,id?:string,repeat?:string,photo?:string,queued?:boolean}
 export type Item={id:string,name:string,price:number,photo:string}
 export type Ticket={id:string,kind:string,phone:string,title:string,amount:number,when:string,state:string,time:number}
 export type Card={id:string,channel:string,title:string,body:string,when:string,done:boolean}
-export type Task={ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
+export type Task={simulation?:boolean,ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
 export type Flow={word:string,reply:string,stage:string,hand:boolean,on:boolean}
 export type DB=Features & {voiceModel?:string,mcp?:boolean,sender?:string,numbers:{name:string,id:string}[],contacts:Contact[],messages:Msg[],jobs:Job[],rules:{word:string,reply:string,on:boolean}[],base:string,model:string,
   accepted:boolean,info:string,agent:string,limit:number,start:number,end:number,delay:number,products:Item[],tickets:Ticket[],cards:Card[],queue:Task[],blocked:string[],flows:Flow[],audit:string[],autoAI:boolean}
@@ -38,7 +38,7 @@ export function optOut(d:DB,phone:string):DB{
 export function receive(d:DB,c:Contact,text:string,uid?:string,attachment?:string):DB{
  if(uid&&d.messages.some(m=>m.uid===uid))return d
  const phone=c.phone,time=Date.now(),word=text.toLowerCase().trim()
- const next={...d,contacts:d.contacts.some(x=>x.phone===phone)?d.contacts:[...d.contacts,c],messages:[...d.messages,{phone,text,time,out:false,uid,attachment}],queue:d.queue.filter(t=>t.phone!==phone||!['Rule','Flow','AI','Price follow-up'].includes(t.source))}
+ const next={...d,contacts:d.contacts.some(x=>x.phone===phone)?d.contacts:[...d.contacts,c],messages:[...d.messages,{phone,text,time,out:false,uid,attachment,simulation:!uid}],queue:d.queue.filter(t=>t.phone!==phone||!['Rule','Flow','AI','Price follow-up'].includes(t.source))}
  if(/^(stop|unsubscribe|opt out|cancel subscription|बंद)[.!\s]*$/i.test(word))return optOut(next,phone)
  if(blocked(d,phone)||paused(c))return next
  if(/^(human|representative|agent|speak to a manager|talk to an agent)$/i.test(word)){
@@ -76,10 +76,11 @@ export function audience(d:DB,j:Job){
   seen.add(key);return true
  })
 }
-export function schedule(d:DB,time=Date.now()):DB{
+export function schedule(d:DB,time=Date.now(),live?:boolean):DB{
  let changed=false
  const queue=[...d.queue]
  const jobs=d.jobs.map(j=>{
+   if(live!==undefined&&live===!!j.simulation)return j
    if(j.paused||j.queued||!j.when||!(Date.parse(j.when)<=time))return j
    changed=true
    const key=j.id||id()
@@ -106,6 +107,21 @@ export function csv(text:string){
  }
  return lines
 }
-export function context(d:DB,c:Contact){
- return JSON.stringify({instructions:profile(d,c)?.instructions||d.agent,business:d.info,catalog:d.products.map(({name,price})=>({name,price})),history:d.messages.filter(m=>m.phone===c.phone&&(!m.out||m.live)).slice(-10).map(m=>[m.out?'agent':'customer',m.text,m.analysis||''])})
+export function context(d:DB,c:Contact,live=false){
+ return JSON.stringify({instructions:profile(d,c)?.instructions||d.agent,business:d.info,catalog:d.products.map(({name,price})=>({name,price})),history:d.messages.filter(m=>m.phone===c.phone&&(live?(m.live||(!m.out&&!!m.uid)):true)).slice(-10).map(m=>[m.out?'agent':'customer',m.text,m.analysis||''])})
+}
+
+export function scopeDrafts(old:DB,next:DB,live:boolean):DB{
+ if(next.queue===old.queue&&next.jobs===old.jobs)return next
+ const known=new Set(old.queue.map(t=>t.id))
+ const jobs=next.jobs===old.jobs?old.jobs:next.jobs.map(j=>old.jobs.some(x=>x.id===j.id)?j:{...j,simulation:!live||j.simulation})
+ return {...next,jobs,queue:next.queue.map(t=>known.has(t.id)?t:{...t,simulation:!!(t.simulation||!live||jobs.some(j=>t.job&&j.id===t.job&&j.simulation))})}
+}
+export function simulateTasks(d:DB,ids:string[]):DB{
+ const wanted=new Set(ids)
+ const selected=d.queue.filter(x=>wanted.has(x.id)&&x.simulation)
+ if(!selected.length)return d
+ const time=Date.now()
+ const messages=selected.map(t=>({phone:t.phone,text:t.text||t.file?.name||'Attachment',time,out:true,live:false,simulation:true,auto:!!t.replyTo}))
+ return {...d,queue:d.queue.filter(t=>!selected.includes(t)),messages:[...d.messages,...messages]}
 }

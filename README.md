@@ -1,15 +1,23 @@
-# NX Agent Desktop 4 · Windows
+# NX Agent Desktop 4.1 · Windows
 
 An independent local project for the existing NX Agent workspace. No RS files, license keys or RS activation server are used. This package contains editable source and an update script. It is not a signed Windows installer.
 
+## Version 4.1 · delivery and AI
+
+**AI assistant → OpenAI compatible** accepts a custom provider. Enter an HTTPS API root including its version prefix, or a loopback URL such as http://127.0.0.1:11434/v1. Pasting a full /chat/completions URL works too. A bare host defaults to /v1. Keys are optional for local servers, kept in memory only and cleared on endpoint changes. Fetch models queries GET /models. For providers without discovery, enter a model ID directly. Test connection calls POST /chat/completions with a short prompt and no chat data. Provider billing can apply.
+
+**Sidebar → Delivery mode** or **Settings → Delivery controls** switches modes. Simulation is the default. It prevents WhatsApp delivery and Meta publication. Simulate reply writes to local history. Outbox can process an individual test draft or all simulation drafts locally. Neither updates delivery receipts. Existing live campaigns wait for Live mode. Pre-4.1 untagged jobs and drafts are treated as paused live work in Simulation. Review them before approving delivery. Simulation and Live share contact data and business settings. Use dummy contacts when testing opt-outs or pipeline changes.
+
+This is a delivery switch, not a network firewall. Incoming chats, model discovery, AI, manual exports and explicit integration requests can still use the network. Switches clear unsaved chat drafts, automatic AI drafting and sending approvals. Previously dispatched requests can finish. The native Live confirmation applies to the current session only. Simulation drafts cannot be delivered. Saving a test campaign in Live requires confirmation to create a separate copy. No campaign sends without an additional delivery approval.
+
 ## Version 4
 
-The desktop app opens in protected mode. No vendor code or trial system is required. Its layouts and workflows are independently implemented. Review [current coverage](FEATURES.md) before using real accounts.
+The desktop app opens in Simulation mode. No vendor code or trial system is required. Its layouts and workflows are independently implemented. Review [current coverage](FEATURES.md) before using real accounts.
 
 - **Chats** includes unread and AI-paused filters, message previews, attachments, a draft countdown and staff handover. Select Details to record consent, change the stage, assign staff or choose an AI agent. Use Test incoming to exercise workflows locally.
 - **Flows** → New menu starts a sample tree. Move cards by dragging them. Select a card to add choices, specify their destination, or mark it for handover. The first card is the entry. Test the choices and enable the menu. Enter the trigger in a chat, then a choice on the next turn. An unmatched reply repeats the current question unless you supply a wildcard choice consisting of an asterisk.
 - **AI agents** hold named instructions and model overrides. AI dashboard shows draft activity. Use AI assistant for provider presets and connection tests. Automatic AI drafting shares conversation context with the chosen provider when enabled. Knowledge can also read one public HTTPS page at a time. Inspect the imported text.
-- **Settings** saves up to five local snapshots. Close linked connections, stop automatic drafting and return to protected mode before restoring. A restore clears the review queue and contact consents, pauses campaigns and retains opt-outs. Snapshot history lives in the same database. Keep independent offline backups.
+- **Settings** saves up to five local snapshots. Close linked connections, stop automatic drafting and return to Simulation mode before restoring. A restore clears the review queue and contact consents, pauses campaigns and retains opt-outs. Snapshot history lives in the same database. Keep independent offline backups.
 
 ## Start from GitHub
 
@@ -57,7 +65,7 @@ Back up the whole Electron userData folder with NX closed before moving machines
 
 ## Live features and boundaries
 
-- Only enable live review when ready. Settings → Enable live review uses a native confirmation. Individual approval is the default. Optional one-hour batch and chat permissions are described below. The mode resets on restart. Consent must be recorded, the recipient cannot be blocked, the task must be due and the send must be within the configured local hours. Default limits are 20 attempts daily, five seconds between attempts and a pause after three unconfirmed attempts by the same sender that day. These are operator controls, not a guarantee against account restrictions. A failed or ambiguous dispatch after reservation consumes the draft ID. Check the phone before drafting again. The app never silently retries.
+- Only enable live review when ready. Settings → Live uses a native confirmation. Individual approval is the default. Optional one-hour batch and chat permissions are described below. The mode resets on restart. Consent must be recorded, the recipient cannot be blocked, the task must be due and the send must be within the configured local hours. Default limits are 20 attempts daily, five seconds between attempts and a pause after three unconfirmed attempts by the same sender that day. These are operator controls, not a guarantee against account restrictions. A failed or ambiguous dispatch after reservation consumes the draft ID. Check the phone before drafting again. The app never silently retries.
 - QR uses Baileys, an unofficial connection. New direct texts and basic photo/voice indicators only. No full history synchronization. Inbound address determines the reply sender. Imported contacts use the selected sender. Group sender loads joined groups for manual review. It does not harvest participants. Single number lookup is available on consenting numeric contacts. Dashboard receipts come from the QR engine where available. Cloud sends do not have webhook receipts.
 - Numbers also takes an official Cloud API phone number ID, supported Graph version and user-supplied token for the current session. Use Review Cloud send on a plain numeric text draft in an eligible service conversation. No template manager or inbound webhook. Group, status and media publishing are not supported by the Cloud adapter.
 - AI assistant accepts an OpenAI-compatible base URL ending in /v1, model ID and optional session key. Local Ollama requires a running model. Compatible providers only. Knowledge imports a saved HTML or text file, or one public HTTPS page. Review imported content. AI calls can share up to ten messages, business information and product prices. Enable automatic drafts only with permission. They are for new direct messages. Separately authorized chat permissions can deliver them automatically. AI record extraction always asks for confirmation. Recent photo/voice analysis needs compatible vision or OGG transcription support. The last 40 inbound media references stay in memory and downloads are limited to 8 MB. No playback or archival library.
@@ -68,7 +76,7 @@ Back up the whole Electron userData folder with NX closed before moving machines
 
 ## Optional delivery permissions
 
-Protected mode defaults to on and resets on reload. Live review requires a native confirmation. Use only with consenting recipients. Revoke access by returning to protected mode.
+Simulation is restored on reload. Live mode requires a native confirmation. Use only with consenting recipients. Revoke access by returning to Simulation mode.
 
 - In a direct QR chat, approve automatic replies for the next hour. Only new incoming events are eligible. This is capped at 10 replies per approval. Automation is not armed for simulated messages, old drafts or groups. Pause AI, cancel the draft, or stop the permission to intervene. Use a test number first.
 - In Outbox, inspect every campaign recipient and message. Batch approval lasts one hour and applies to the exact queued drafts at approval time. Updated tasks and new repetitions need new approval. Pausing blocks sends while paused. Revoke all permissions before changing a live sender or restarting a campaign. Delivery requires NX to remain open. There are no silent retries after a failed attempt.

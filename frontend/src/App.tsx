@@ -1,15 +1,16 @@
 import {Studio,Agents} from './Studio'
+import {Provider} from './Provider'
 import * as React from "react"
 import {workbook} from './workbook'
 import {useEffect,useRef,useState} from 'react'
 import {LayoutDashboard,Smartphone,Share2,CalendarDays,MessageCircle,Columns3,MessagesSquare,Users,Download,Send,UsersRound,CircleDashed,Clock,Reply,Workflow,Sparkles,Settings2,PanelLeft,Search,Eye,Check,ShieldCheck,Paperclip,Layers,History,Box,Notebook,CalendarClock,ChartColumn,BookOpen,Ban} from 'lucide-react'
 import './nx.css'
 
-import {paused,profile,personalize,type Attachment,defaults,contact,receive,schedule,optOut,blocked,context,makeTask,id,csv,audience,type Contact,type Job,type DB,type Ticket,type Task} from './business'
+import {scopeDrafts,simulateTasks,paused,profile,personalize,type Attachment,defaults,contact,receive,schedule,optOut,blocked,context,makeTask,id,csv,audience,type Contact,type Job,type DB,type Ticket,type Task} from './business'
 type Update={attachment?:string,receipt?:number,id:string,status:string,qr?:string,jid?:string,body?:string,name?:string,uid?:string}
 type Snapshot={id:number,created:number,bytes:number}
 type Proposal={id:string,phone:string,body:string,created:number}
-type Bridge={backups:()=>Promise<Snapshot[]>,backup:()=>Promise<number>,restore:(id:number)=>Promise<boolean>,proposals:()=>Promise<Proposal[]>,dismiss:(id:string)=>Promise<void>,page:(url:string)=>Promise<string>,health:()=>Promise<Record<string,{sent:number,failed:number,attempts:number}>>,check:(req:unknown)=>Promise<boolean>,media:(req:unknown)=>Promise<string>,read:()=>string|null,write:(s:string)=>Promise<void>,live:(b:boolean)=>Promise<boolean>,mcp:()=>Promise<string[]>,export:(req:unknown)=>Promise<number>,graph:(req:unknown)=>Promise<{id:string}|{title:string,body:string}[]|null>,permit:(req:unknown)=>Promise<number>,send:(id:string,cloud?:unknown,automatic?:boolean)=>Promise<{uid:string,sender:string}|null>,groups:(id:string)=>Promise<{name:string,id:string}[]>,listen:(fn:(u:Update)=>void)=>()=>void,state:()=>Promise<Update[]>,connect:(id:string)=>Promise<void>,stop:(id:string)=>Promise<void>,draft:(req:Record<string,string>)=>Promise<string>}
+type Bridge={models:(v:Record<string,string>)=>Promise<string[]>,backups:()=>Promise<Snapshot[]>,backup:()=>Promise<number>,restore:(id:number)=>Promise<boolean>,proposals:()=>Promise<Proposal[]>,dismiss:(id:string)=>Promise<void>,page:(url:string)=>Promise<string>,health:()=>Promise<Record<string,{sent:number,failed:number,attempts:number}>>,check:(req:unknown)=>Promise<boolean>,media:(req:unknown)=>Promise<string>,read:()=>string|null,write:(s:string)=>Promise<void>,live:(b:boolean)=>Promise<boolean>,mcp:()=>Promise<string[]>,export:(req:unknown)=>Promise<number>,graph:(req:unknown)=>Promise<{id:string}|{title:string,body:string}[]|null>,permit:(req:unknown)=>Promise<number>,send:(id:string,cloud?:unknown,automatic?:boolean)=>Promise<{uid:string,sender:string}|null>,groups:(id:string)=>Promise<{name:string,id:string}[]>,listen:(fn:(u:Update)=>void)=>()=>void,state:()=>Promise<Update[]>,connect:(id:string)=>Promise<void>,stop:(id:string)=>Promise<void>,draft:(req:Record<string,string>)=>Promise<string>}
 const bridge=(window as Window & {nxDesktop?:Bridge}).nxDesktop
 const pages=['Dashboard','Numbers','Facebook & Instagram','Content planner','Chats','Pipeline','Comments','Contacts','Grabbers','Campaigns','Group sender','Status','Schedules','Auto-reply','Flows','AI assistant','Activity','Settings','Outbox','Products','Orders','Follow-ups','Reports','Knowledge','Opt-outs','AI dashboard','AI agents','Saved replies','Bookings','Leads']
 const icons=[LayoutDashboard,Smartphone,Share2,CalendarDays,MessageCircle,Columns3,MessagesSquare,Users,Download,Send,UsersRound,CircleDashed,Clock,Reply,Workflow,Sparkles,History,Settings2,Send,Box,Notebook,CalendarClock,ChartColumn,BookOpen,Ban,Sparkles,UsersRound,Notebook,CalendarDays,Users]
@@ -24,7 +25,12 @@ function initial():DB{
 const dateKey=(t:number)=>new Date(t).toDateString()
 const emptyJob={name:'',text:'',group:'All',when:'',paused:false}
 export default function App(){
-  const [d,set]=React.useState<DB>(initial)
+  const [d,setData]=React.useState<DB>(initial)
+  const modeRef=useRef(false)
+  function set(action:React.SetStateAction<DB>){
+    const liveAtCreation=modeRef.current
+    setData(old=>scopeDrafts(old,typeof action==='function'?action(old):action,liveAtCreation))
+  }
   const [p,page]=useState(0),[q,search]=useState(''),[wide,expand]=useState(true)
   const [range,period]=useState(7),[now,tick]=useState(Date.now)
   const [status,update]=useState<Record<string,Update>>({})
@@ -85,7 +91,7 @@ export default function App(){
     if(!confirm('Share recent messages and business context with '+d.base+' to suggest an order, booking or lead?'))return
     wait(true)
     try{
-     const result=await bridge.draft({base:d.base,key,model:d.model,prompt:'Extract a business record. Only return JSON {"kind":"Order|Booking|Lead","title":"description","amount":0,"when":"YYYY-MM-DDTHH:mm or empty"}. Return null for no request. Use only explicit facts. '+context(d,active)})
+     const result=await bridge.draft({base:d.base,key,model:d.model,prompt:'Extract a business record. Only return JSON {"kind":"Order|Booking|Lead","title":"description","amount":0,"when":"YYYY-MM-DDTHH:mm or empty"}. Return null for no request. Use only explicit facts. '+context(d,active,live)})
      const value=JSON.parse(result.replace(/^```(json)?/i,'').replace(/```$/,'').trim())
      if(!value||!['Order','Booking','Lead'].includes(value.kind)||typeof value.title!=='string'||!Number.isFinite(value.amount)||value.amount<0)throw Error('No complete suggestion. Use the manual record form.')
      const when=typeof value.when==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value.when)?value.when:''
@@ -95,14 +101,14 @@ export default function App(){
     }catch(e){notice(String(e))}finally{wait(false)}
   }
   async function ai(){
-    const prompt=thread.filter(m=>!m.out).at(-1)?.text
+    const prompt=thread.filter(m=>!m.out&&(!live||m.uid)).at(-1)?.text
     if(!bridge||!prompt||!d.model.trim())return notice('Open in Electron, set an AI model and add an incoming message first.')
     if(!window.confirm('Share recent messages, business info and product prices with '+d.base+' for a draft?'))return
     wait(true);notice('')
-    try{setDraft(await bridge.draft({model:profile(d,active)?.model||d.model,base:d.base,key,prompt:context(d,active)}))}catch(e){notice(String(e))}finally{wait(false)}
+    try{const result=await bridge.draft({model:profile(d,active)?.model||d.model,base:d.base,key,prompt:context(d,active,live)});if(modeRef.current===live)setDraft(result)}catch(e){notice(String(e))}finally{wait(false)}
   }
   const schedules=upcoming.length?upcoming.map(j=><button className="line" key={j.i} onClick={()=>campaign(j.i)}><b>{new Date(j.when).toLocaleString()}</b>{j.name} · {Date.parse(j.when)<=now?'Due for review':'Planned'}</button>):<p>No schedules yet. <button onClick={()=>campaign()}>Plan a campaign</button></p>
-  const jobs=d.jobs.length?d.jobs.map((j,i)=><div className="line" key={i}><button onClick={()=>campaign(i)}>{j.name}</button><small>{j.paused?'Paused':j.queued?'Queued':j.when.replace('T',' ')||'Draft'}</small><button onClick={()=>patch({jobs:d.jobs.map(x=>x===j?{...x,paused:!x.paused}:x)})}>{j.paused?'Resume':'Pause'}</button></div>):<p>No campaigns yet.</p>
+  const jobs=d.jobs.length?d.jobs.map((j,i)=><div className="line" key={i}><button onClick={()=>campaign(i)}>{j.name} · {j.simulation?'Simulation':'Live'}</button><small>{j.paused?'Paused':j.queued?'Queued':j.when.replace('T',' ')||'Draft'}</small><button onClick={()=>patch({jobs:d.jobs.map(x=>x===j?{...x,paused:!x.paused}:x)})}>{j.paused?'Resume':'Pause'}</button></div>):<p>No campaigns yet.</p>
   const [tab,choose]=useState('All'),[details,detail]=useState(false),[attachment,attach]=useState<Attachment>(),[health,stats]=useState<Record<string,{sent:number,failed:number,attempts:number}>>({})
   const latest=new Map<string,typeof d.messages[number]>()
   const unread=new Map<string,number>()
@@ -166,8 +172,31 @@ export default function App(){
   const aiStart=useRef(Infinity)
   const sender=d.sender||d.numbers[0].id
   const who=(s:string)=>contacts.find(c=>c.phone===s)?.name||s
-  function queue(t:Task){set(old=>({...old,queue:[...old.queue.filter(x=>t.source!=='Manual'||x.phone!==t.phone||!x.replyTo),t]}));notice('Draft added to Outbox. Nothing sent.')}
+  function queue(t:Task){set(old=>({...old,queue:[...old.queue.filter(x=>t.source!=='Manual'||x.phone!==t.phone||!x.replyTo||!!x.simulation===live),t]}));notice(live?'Live draft queued for review.':'Simulation draft queued. No message sent.')}
   function cancel(t:Task){set(old=>({...old,queue:old.queue.filter(x=>x.id!==t.id)}))}
+  const [changing,switching]=useState(false),transition=useRef(false)
+  async function changeMode(target:boolean){
+    if(!bridge||transition.current||target===live)return
+    if(target&&(attachment||Object.values(drafts).some(t=>t.trim()))&&!confirm('Discard unsaved chat drafts and attachments before entering Live mode?'))return
+    transition.current=true;switching(true)
+    try{
+      const enabled=await bridge.live(target)
+      modeRef.current=enabled
+      arm(enabled);authorize({});allowAI(false);attempted.current.clear()
+      if(enabled!==live){write({});attach(undefined);edit(emptyJob);index(-1)}
+      notice(enabled?'Live mode enabled. Confirm each send or approve a limited batch.':target?'Live activation cancelled. Simulation remains active.':'Simulation enabled. Prior permissions cleared.')
+    }catch(e){notice(String(e))}
+    finally{transition.current=false;switching(false)}
+  }
+  const modePicker=<div className="modePicker" role="group" aria-label="Delivery mode">
+    <button aria-pressed={!live} disabled={changing||sending||!live} onClick={()=>changeMode(false)}>Simulation</button>
+    <button aria-pressed={live} disabled={changing||sending||live||failed||!bridge} onClick={()=>changeMode(true)}>Live</button>
+  </div>
+  function simulate(tasks:Task[]){
+    if(live||changing||!tasks.length)return
+    set(old=>simulateTasks(old,tasks.map(x=>x.id)))
+    notice('Simulation recorded locally. No customer message sent.')
+  }
   const [cloud,setCloud]=useState({object:'',token:'',version:''})
   const [permits,authorize]=useState<Record<string,number>>({})
   const attempted=useRef(new Set<string>()),nextTry=useRef(0)
@@ -183,22 +212,22 @@ export default function App(){
     if(!live){authorize({});return}
   },[live])
   useEffect(()=>{
-    if(!live||failed||sending||!d.accepted||nextTry.current>now)return
+    if(!live||changing||failed||sending||!d.accepted||nextTry.current>now)return
     const hour=new Date(now).getHours()
     if(hour<d.start||hour>=d.end)return
-    const task=d.queue.find(t=>t.due<=now&&!attempted.current.has(t.id)&&permits[t.job||t.phone]>now&&(t.job?!d.jobs.find(j=>j.id===t.job)?.paused:!!t.replyTo)&&d.contacts.some(c=>c.phone===t.phone&&c.consent&&!paused(c))&&!blocked(d,t.phone))
+    const task=d.queue.find(t=>!t.simulation&&t.due<=now&&!attempted.current.has(t.id)&&permits[t.job||t.phone]>now&&(t.job?!d.jobs.find(j=>j.id===t.job)?.paused:!!t.replyTo)&&d.contacts.some(c=>c.phone===t.phone&&c.consent&&!paused(c))&&!blocked(d,t.phone))
     if(task){
       attempted.current.add(task.id);nextTry.current=now+Math.max(6,d.pace||0)*1000
       void deliver(task,false,true)
     }
   },[now,live,sending,failed,d.queue,permits])
   async function deliver(t:Task,official=false,automatic=false){
-    if(!bridge||sending)return
+    if(!bridge||sending||changing||!live||t.simulation)return
     lock(true)
     try{
       const result=await bridge.send(t.id,official?cloud:undefined,automatic)
       if(!result)return
-      set(old=>({...old,queue:old.queue.filter(x=>x.id!==t.id&&(t.source!=='Manual'||x.phone!==t.phone||!x.replyTo)),messages:[...old.messages,{phone:t.phone,out:true,text:t.text||t.file?.name||'Attachment',time:Date.now(),live:true,auto:['Rule','AI','Flow'].includes(t.source),...result}]}))
+      set(old=>({...old,queue:old.queue.filter(x=>x.id!==t.id&&(t.source!=='Manual'||x.phone!==t.phone||!x.replyTo||!!x.simulation===live)),messages:[...old.messages,{phone:t.phone,out:true,text:t.text||t.file?.name||'Attachment',time:Date.now(),live:true,auto:['Rule','AI','Flow'].includes(t.source),...result}]}))
       notice('Accepted by WhatsApp. Receipts update separately.')
     }catch(e){notice(String(e))}finally{lock(false)}
   }
@@ -231,18 +260,18 @@ export default function App(){
   const reportHead=['Date','Incoming','Sent','Contacts','Orders','Delivered ₹']
   const outbox=(list:Task[])=>list.length?list.slice().sort((a,b)=>a.due-b.due).map(t=><div className="line task" key={t.id}>
     {t.file&&<small>{t.file.name}</small>}{t.photo&&<img src={t.photo} width="60" alt="Attachment"/>}
-    <div className="grow">{live&&permits[t.job||t.phone]>now&&(t.job||t.replyTo)&&!attempted.current.has(t.id)&&<b className="amber">Live approval active</b>}<strong>{who(t.phone)} · {t.source}</strong><small>{t.phone} · {t.due>now+60000?new Date(t.due).toLocaleString():t.due>now?Math.ceil((t.due-now)/1000)+'s to review':'Ready for review'}</small><p>{t.text}</p></div>
+    <div className="grow">{live&&!t.simulation&&permits[t.job||t.phone]>now&&(t.job||t.replyTo)&&!attempted.current.has(t.id)&&<b className="amber">Live approval active</b>}<strong>{who(t.phone)} · {t.source}</strong><small>{t.phone} · {t.due>now+60000?new Date(t.due).toLocaleString():t.due>now?Math.ceil((t.due-now)/1000)+'s to review':'Ready for review'}</small><p>{t.text}</p></div>
     <button onClick={()=>cancel(t)}>Cancel</button>
-    {cloud.token&&!t.file&&!t.photo&&!t.phone.includes('/')&&<button disabled={!live||failed||sending||t.due>now} onClick={()=>deliver(t,true)}>Review Cloud send</button>}
-    {t.due>now?<button onClick={()=>patch({queue:d.queue.map(x=>x===t?{...x,due:Date.now()}:x)})}>Review now</button>:<button className="dark" disabled={!live||sending||failed} onClick={()=>deliver(t)}>Review & send</button>}
+    {live&&!t.simulation&&cloud.token&&!t.file&&!t.photo&&!t.phone.includes('/')&&<button disabled={!live||failed||sending||t.due>now} onClick={()=>deliver(t,true)}>Review Cloud send</button>}
+    {t.simulation?(live?<span className="amber">Simulation only</span>:<button disabled={changing} onClick={()=>simulate([t])}>Simulate send</button>):!live?<span className="amber">Live draft · paused</span>:t.due>now?<button onClick={()=>patch({queue:d.queue.map(x=>x===t?{...x,due:Date.now()}:x)})}>Review now</button>:<button className="dark" disabled={!live||sending||failed} onClick={()=>deliver(t)}>Review & send</button>}
   </div>):<p>Nothing waiting for review.</p>
   const channel=p===2?'Social':p===6?'Comments':p===11?'Status':'Planner'
   const liveMessages=today.filter(m=>m.live)
   const rate=(min:number)=>liveMessages.length?(100*liveMessages.filter(m=>(m.receipt||0)>=min).length/liveMessages.length).toFixed(1)+'%':'—'
   useEffect(()=>{
     if(!d.accepted)return
-    set(old=>schedule(old))
-  },[now,d.accepted])
+    set(old=>schedule(old,Date.now(),live))
+  },[now,d.accepted,live])
   useEffect(()=>{
     if(!aiAllowed||!bridge||!d.model.trim()||!d.accepted)return
     const seen=new Set<string>()
@@ -253,30 +282,31 @@ export default function App(){
     seen.add(m.phone)
     if(m.out||!m.uid||requests.current.has(m.uid))continue
     const c=d.contacts.find(x=>x.phone===m.phone)
-    if(!c||blocked(d,m.phone)||paused(c)||d.queue.some(x=>x.phone===c.phone))continue
+    if(!c||blocked(d,m.phone)||paused(c)||d.queue.some(x=>x.phone===c.phone&&!!x.simulation!==live))continue
     const uid=m.uid
+    const inSimulation=!modeRef.current
     const timer=setTimeout(()=>{
       requests.current.add(uid)
-      bridge.draft({base:d.base,key,model:profile(d,c)?.model||d.model,prompt:context(d,c)}).then(text=>{
-        set(old=>old.messages.filter(x=>x.phone===c.phone).at(-1)?.uid!==uid||blocked(old,c.phone)||paused(old.contacts.find(x=>x.phone===c.phone)||c)||old.queue.some(t=>t.phone===c.phone)?old:{...old,queue:[...old.queue,{...makeTask(c.phone,text,'AI',Date.now()+Math.max(5,old.delay)*1000),replyTo:uid}],audit:[new Date().toLocaleString()+' · AI draft · '+c.name,...old.audit]})
+      bridge.draft({base:d.base,key,model:profile(d,c)?.model||d.model,prompt:context(d,c,live)}).then(text=>{
+        set(old=>old.messages.filter(x=>x.phone===c.phone).at(-1)?.uid!==uid||blocked(old,c.phone)||paused(old.contacts.find(x=>x.phone===c.phone)||c)||old.queue.some(t=>t.phone===c.phone&&!!t.simulation!==live)?old:{...old,queue:[...old.queue,{...makeTask(c.phone,text,'AI',Date.now()+Math.max(5,old.delay)*1000),replyTo:uid,simulation:inSimulation}],audit:[new Date().toLocaleString()+' · AI draft · '+c.name,...old.audit]})
       }).catch(e=>notice(String(e)))
     },1800)
     timers.push(timer)
     }
     return ()=>timers.forEach(clearTimeout)
-  },[aiAllowed,d.messages,d.model,d.base,d.contacts,d.queue,key])
+  },[aiAllowed,d.messages,d.model,d.base,d.contacts,d.queue,key,live])
   if(!d.accepted)return <div id="nx" className="welcome"><section>
     <div className="intro"><h2><Layers color="#0753aa"/> NX Agent Desktop</h2><div><b className="flag">Safety note</b><h1>Before you start</h1><p>Review these settings before connecting your business number.</p></div>
     <div><strong>Included protections</strong>{['Review before sending','Daily attempt limit','Sending hours','Opt-out list'].map(s=><p key={s}><Check size={16} color="#007958"/> {s}</p>)}</div></div>
-    <div className="guide">{[Smartphone,ShieldCheck,Users,Clock,Settings2].map((Icon,i)=><div className="line" key={i}><b className="tile"><Icon size={19}/></b><div className="grow"><strong>{['Connect your own account','Start in protected mode','Respect customer consent','Choose your sending hours','Keep local data private'][i]}</strong><p>{['Scan a QR code from Linked devices. NX uses an unofficial WhatsApp connection.','New messages can arrive. Enable live review for delivery. Optional one-hour approvals allow automatic sends.','Only mark consent when a customer has agreed. STOP blocks drafts for that address.','The default window is 09:00–19:00 local time, with 20 attempts a day. Change it in Settings.','Chats and linked device sessions remain on this PC. AI requests share context with your chosen provider.'][i]}</p></div></div>)}
+    <div className="guide">{[Smartphone,ShieldCheck,Users,Clock,Settings2].map((Icon,i)=><div className="line" key={i}><b className="tile"><Icon size={19}/></b><div className="grow"><strong>{['Connect your own account','Start in Simulation','Respect customer consent','Choose your sending hours','Keep local data private'][i]}</strong><p>{['Scan a QR code from Linked devices. NX uses an unofficial WhatsApp connection.','New messages can arrive. Switch to Live for delivery. Optional one-hour approvals allow automatic sends.','Only mark consent when a customer has agreed. STOP blocks drafts for that address.','The default window is 09:00–19:00 local time, with 20 attempts a day. Change it in Settings.','Chats and linked device sessions remain on this PC. AI requests share context with your chosen provider.'][i]}</p></div></div>)}
     <div className="line"><label><input type="checkbox" checked={agreed} onChange={e=>agree(e.target.checked)}/>I will contact people with permission and respect opt-outs.</label><button className="dark" disabled={!agreed} onClick={()=>patch({accepted:true})}>Continue</button></div></div>
   </section></div>
   return <div id="nx" className={wide?'':'compact'}>
-    <div className="rail"><button aria-label="Toggle navigation" onClick={()=>expand(!wide)}><Layers color="#0655b7" size={26}/></button>{[0,1,4,7,9].map(nav)}<div className="grow"/>{[15,17].map(nav)}</div>
+    <div className="rail"><button aria-label="Toggle navigation" onClick={()=>expand(!wide)}><Layers color="#0655b7" size={26}/></button>{[0,1,4,7,9].map(nav)}<div className="grow"/><button className={live?'liveDot':'simDot'} onClick={()=>go(17)} title={live?'Live delivery settings':'Simulation settings'}>{live?'LIVE':'SIM'}</button>{[15,17].map(nav)}</div>
     {wide&&<aside><div className="brand"><div><strong>NX Agent</strong><small>Desktop workspace</small></div><button aria-label="Collapse navigation" onClick={()=>expand(false)}><PanelLeft size={18}/></button></div>
     <label><Search size={17}/><input ref={ref} value={q} placeholder="Search" onChange={e=>search(e.target.value)}/>/</label>
     <nav>{[0,1,2,3,4,5,6,7,8,9,10,11,27,12,13,14,15,25,26,23,18,19,20,28,29,21,22,24,16,17].map(i=>pages[i].toLowerCase().includes(q.toLowerCase())&&<div key={i}>{groups[i]&&!q&&<h4>{groups[i]}</h4>}{nav(i)}</div>)}</nav>
-    <footer><strong><ShieldCheck size={17}/> {live?'Live review':'Protected mode'}</strong><button onClick={()=>go(18)}>{d.queue.length} in Outbox</button><button onClick={()=>go(1)}>{linked} linked · Manage numbers</button></footer></aside>}
+    <footer><strong><ShieldCheck size={17}/> {changing?'Switching…':'Delivery mode'}</strong>{modePicker}<button onClick={()=>go(18)}>{d.queue.length} in Outbox</button><button onClick={()=>go(1)}>{linked} linked · Manage numbers</button></footer></aside>}
     <main className={p===4?'inboxMain':''}><header><div><h1>{pages[p]}</h1><p>{new Date(now).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p></div>
       <button className="outline" onClick={()=>file.current?.click()}>Import contacts</button><button className="dark" onClick={()=>campaign()}>New campaign</button>
       <input hidden type="file" ref={file} accept=".csv,.xlsx" onChange={async e=>{const f=e.target.files?.[0];e.target.value='';if(f){try{add(f.name.toLowerCase().endsWith('.xlsx')?await workbook(f):csv(await f.text()))}catch(e){notice(String(e))}}}}/></header>
@@ -322,13 +352,13 @@ export default function App(){
       {d.queue.some(t=>t.phone===selected)&&<div className="pending">{outbox(d.queue.filter(t=>t.phone===selected))}</div>}
       <div className="composer">
        <div className="tools"><button disabled={busy||paused(active)} onClick={ai}>{busy?'Drafting…':'AI draft'}</button>
-       <button disabled={!draft.trim()} onClick={()=>{set(receive(d,active,draft));setDraft('')}}>Test incoming</button>
-       <button disabled={!draft.trim()} onClick={()=>{patch({messages:[...d.messages,{phone:selected,text:draft,time:Date.now(),out:true}]});setDraft('')}}>Simulate reply</button>
+       {!live&&<button disabled={changing||!draft.trim()} onClick={()=>{set(receive(d,active,draft));setDraft('')}}>Test incoming</button>}
+
        <select aria-label="Saved replies" value="" onChange={e=>setDraft(personalize(e.target.value,active))}><option value="">Saved replies</option>{d.snippets?.map((x,i)=><option key={i} value={x.body}>{x.title}</option>)}</select>
        {attachment&&<button onClick={()=>attach(undefined)}>{attachment.name} ×</button>}</div>
        <div className="peer"><label className="clip" title="Attach a file"><Paperclip size={19}/><input hidden type="file" accept=".jpg,.jpeg,.webp,.png,.mp4,.txt,.pdf" onChange={async e=>{const f=e.target.files?.[0];e.target.value='';attach(await fileData(f))}}/></label>
        <textarea rows={2} placeholder="Type a test message or draft…" value={draft} onChange={e=>setDraft(e.target.value)}/>
-       <button className="dark" disabled={(!draft.trim()&&!attachment)||blocked(d,selected)} onClick={()=>{queue({...makeTask(selected,draft,'Manual'),file:attachment});setDraft('');attach(undefined)}}><Send size={16}/>Queue</button></div></div>
+       <button className="dark" disabled={(!draft.trim()&&!attachment)||blocked(d,selected)} onClick={()=>{if(changing)return;if(live)queue({...makeTask(selected,draft,'Manual'),file:attachment});else{patch({messages:[...d.messages,{phone:selected,text:draft||attachment?.name||'Attachment',time:Date.now(),out:true,simulation:true}]});notice('Simulated locally. No customer message sent.')}setDraft('');attach(undefined)}}><Send size={16}/>{live?'Queue live reply':'Simulate reply'}</button></div></div>
      </>:<div className="emptyChat"><MessageCircle size={42}/><h2>Your chats will appear here</h2><p>Connect a number or add a contact to start.</p><button onClick={()=>go(1)}>Manage numbers</button><button onClick={()=>go(7)}>Add contact</button></div>}</section></section>}
     {p===25&&<><section className="cards">{['AI drafts','In review','AI paused','Assigned agents'].map((x,i)=><button key={x} onClick={()=>go([16,18,4,26][i])}>{x}<strong>{[d.audit.length,d.queue.filter(t=>t.source==='AI').length,contacts.filter(c=>paused(c)).length,d.profiles?.length||0][i]}</strong></button>)}</section>
       <article><h2>AI activity<button onClick={()=>go(15)}>Provider settings</button></h2><p>{aiAllowed?'Generating drafts for new messages':'Manual drafts only'} · {d.model||'Choose a model'}</p>{d.audit.slice(0,30).map((x,i)=><div key={i} className="line">{x}</div>)}</article></>}
@@ -340,7 +370,7 @@ export default function App(){
     {p===21&&<article><h2>Automatic price reminder</h2><p>Hours after a price enquiry, for consenting contacts. Zero disables new reminders. A new reply clears the pending reminder.</p>
     <input type="number" min="0" max="720" value={d.followHours||0} onChange={e=>patch({followHours:Math.max(0,Math.min(720,+e.target.value))})}/><textarea value={d.followText||''} placeholder="Do you have any questions about the quote?" onChange={e=>patch({followText:e.target.value})}/></article>}
     {p===14&&<Studio d={d} patch={patch}/>}
-    {p===9&&<><article><h2>{idx<0?'New campaign':'Edit campaign'}</h2><form onSubmit={e=>{e.preventDefault();const saved={...job,id:job.id||id(),queued:false};patch({jobs:idx<0?[...d.jobs,saved]:d.jobs.map((x,i)=>i===idx?saved:x),queue:d.queue.filter(t=>t.job!==saved.id)});campaign();notice('Saved. Set a date to queue for review automatically.')}}>
+    {p===9&&<><article><h2>{idx<0?'New campaign':'Edit campaign'}</h2><form onSubmit={e=>{e.preventDefault();if(idx>=0&&live===!!job.simulation&&!confirm('Save a separate campaign for this mode? The original campaign will remain unchanged.'))return;const copy=idx>=0&&live===!!job.simulation;const saved={...job,simulation:!live,id:copy?id():job.id||id(),queued:false};patch({jobs:idx<0||copy?[...d.jobs,saved]:d.jobs.map((x,i)=>i===idx?saved:x),queue:d.queue.filter(t=>t.job!==saved.id)});campaign();notice('Saved. Set a date to queue for review automatically.')}}>
     <input required placeholder="Campaign name" value={job.name} onChange={e=>edit({...job,name:e.target.value})}/>
     <select aria-label="Audience" value={job.group} onChange={e=>edit({...job,group:e.target.value})}>{['All',...stages,...new Set(contacts.filter(c=>c.list).map(c=>'List · '+c.list))].map(s=><option key={s}>{s}</option>)}</select>
     <input aria-label="Optional review date" type="datetime-local" value={job.when} onChange={e=>edit({...job,when:e.target.value})}/>
@@ -349,7 +379,7 @@ export default function App(){
     <input type="file" accept=".jpg,.jpeg,.webp,.png,.mp4,.txt,.pdf" onChange={async e=>{const file=await fileData(e.target.files?.[0]);edit(old=>({...old,file,photo:undefined}))}}/>
     {(job.file||job.photo)&&<button type="button" onClick={()=>edit({...job,file:undefined,photo:undefined})}>Remove {job.file?.name||'photo'}</button>}
     <button type="button" onClick={()=>{const dt=new Date();edit({...job,when:new Date(+dt-dt.getTimezoneOffset()*60000).toISOString().slice(0,16)})}}>Set time to now</button>
-    <button className="dark">Save draft</button></form>
+    <button className="dark">{live?'Save live draft':'Save simulation'}</button></form>
     <p>Use {'{name}'} and {'{Hello|Hi}'} for variations. Queue spacing in seconds applies across campaigns.</p><input type="number" min="0" value={d.pace||0} onChange={e=>patch({pace:Math.max(0,Number(e.target.value))})}/>
     <p>Preview · {audience(d,job).length} consenting contacts · queues for review</p>
     {audience(d,job).slice(0,3).map(c=><p key={c.phone}>{c.name} — {personalize(job.text,c)}</p>)}</article><article><h2>Saved campaigns</h2>{jobs}</article></>}
@@ -357,14 +387,12 @@ export default function App(){
     {p===13&&<article><h2>Keyword rules</h2><p>First matching rule creates a draft in the Outbox. Use {'{name}'} for the contact name.</p>
       <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget),word=String(f.get('word')).trim(),reply=String(f.get('reply')).trim();if(word&&reply){patch({rules:[...d.rules,{word,reply,on:true}]});e.currentTarget.reset()}}}><input required name="word" placeholder="Keyword"/><input required name="reply" placeholder="Reply"/><button className="dark">Add rule</button></form>
       {d.rules.map((r,i)=><div key={i} className="line"><b>{r.word}</b><span className="grow">{r.reply}</span><button onClick={()=>patch({rules:d.rules.map(x=>x===r?{...r,on:!r.on}:x)})}>{r.on?'Pause':'Enable'}</button><button onClick={()=>patch({rules:d.rules.filter(x=>x!==r)})}>Delete</button></div>)}</article>}
-    {p===15&&<article><h2>AI assistant<button onClick={()=>go(4)}>Open chats</button></h2><p>Use an OpenAI-compatible Chat Completions endpoint. Recent conversation context and business details are shared after confirmation. Drafts stay in the composer.</p>
-    <div className="tools">{Object.entries({'Ollama':'http://127.0.0.1:11434/v1','OpenAI':'https://api.openai.com/v1','Gemini':'https://generativelanguage.googleapis.com/v1beta/openai','Claude':'https://api.anthropic.com/v1','Grok':'https://api.x.ai/v1','LM Studio':'http://127.0.0.1:1234/v1'}).map(([title,base])=><button className={d.base===base?'on':''} key={title} onClick={()=>{allowAI(false);secret('');patch({base,model:''})}}>{title}</button>)}
-    <button className="outline" disabled={busy||!d.model||!bridge} onClick={async()=>{if(!confirm('Send a short test prompt to '+d.base+'?'))return;wait(true);try{const result=await bridge?.draft({base:d.base,key,model:d.model,prompt:'Answer with OK'});notice('Provider response: '+result?.slice(0,100))}catch(e){notice(String(e))}finally{wait(false)}}}>{busy?'Checking…':'Test connection'}</button></div>
-    <p>Base URL including /v1</p><input value={d.base} onChange={e=>{allowAI(false);secret('');patch({base:e.target.value})}}/><p>Model ID</p><input value={d.model} onChange={e=>patch({model:e.target.value})}/><p>Voice transcription model · optional</p><input value={d.voiceModel||''} onChange={e=>patch({voiceModel:e.target.value})}/><p>API key · memory only</p><input type="password" autoComplete="off" value={key} onChange={e=>secret(e.target.value)}/></article>}
+    {p===17&&<article><h2>AI connection<button onClick={()=>go(15)}>Configure provider →</button></h2><p>{d.provider||'OpenAI compatible'} · {d.model||'Choose a model'}</p></article>}
+    {p===15&&<Provider d={d} api={bridge} token={key} secret={secret} update={delta=>{allowAI(false);patch(delta)}}/>}
     {p===16&&<article>{d.audit.map((a,i)=><p key={i}>{a}</p>)}<h2>Message activity</h2>{!d.messages.length&&<p>No activity recorded.</p>}{[...d.messages].reverse().map((m,i)=><div className="line" key={i}><small>{new Date(m.time).toLocaleString()}</small><b>{m.live?(m.receipt||0)>=4?'Read':(m.receipt||0)>=3?'Delivered':'Sent':m.live?'Sent':m.out?m.auto?'Rule preview':'Simulated':m.uid?'Incoming':'Test'}</b>{m.text}</div>)}</article>}
     {p===1&&<article><h2>Official WhatsApp Cloud API · session</h2><p>Optional outbound text for eligible conversations in your service window. No inbound webhook. Use the Cloud button on a numeric contact’s draft. Keep the access token private.</p>
     <form onSubmit={e=>e.preventDefault()}><input value={cloud.version} placeholder="Graph version e.g. v23.0" onChange={e=>setCloud({...cloud,version:e.target.value})}/><input placeholder="Phone number ID" value={cloud.object} onChange={e=>setCloud({...cloud,object:e.target.value})}/><input type="password" value={cloud.token} placeholder="Cloud access token" onChange={e=>setCloud({...cloud,token:e.target.value})}/><button onClick={()=>setCloud({version:'',object:'',token:''})}>Clear</button></form></article>}
-    {(p===2||p===6)&&<article><h2>Meta Graph API</h2><p>Use an authorized page or business account. Enter a page ID for Facebook posts, account ID for Instagram, post ID for reading comments, or comment ID to reply. Publishing requires live review.</p>
+    {(p===2||p===6)&&<article><h2>Meta Graph API</h2><p>Use an authorized page or business account. Enter a page ID for Facebook posts, account ID for Instagram, post ID for reading comments, or comment ID to reply. Publishing requires Live mode and confirmation.</p>
     <form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const req=Object.fromEntries([...['version','object','action','token','text','image']].map(x=>[x,String(f.get(x))]))
     try{
       const result=await bridge?.graph(req)
@@ -377,20 +405,21 @@ export default function App(){
     <select name="action">{(p===6?['Comments','Facebook reply','Instagram reply']:['Facebook post','Instagram photo','Comments']).map(x=><option key={x}>{x}</option>)}</select>
     <textarea name="text" placeholder="Post or reply text"/><input placeholder="Public HTTPS image URL for Instagram" name="image"/><button className="dark">Review request</button></form></article>}
     {p===17&&<>
-      <section className="pair"><article><h2>Delivery controls <span className={live?'amber':'green'}>{live?'Live review':'Protected'}</span></h2>
-      <p>Live review resets on restart. One-hour automation and batch permissions are separate. All sends require consent and a connected sender.</p>
-      <form onSubmit={e=>e.preventDefault()}><button className="dark" disabled={!bridge||failed} onClick={()=>bridge?.live(!live).then(arm).catch(e=>notice(String(e)))}>{live?'Return to protected mode':'Enable live review'}</button><button onClick={()=>go(18)}>Outbox ({d.queue.length})</button></form>
+      <section className="pair"><article><h2>Delivery controls <span className={live?'amber':'green'}>{live?'Live':'Simulation'}</span></h2>
+      <p>Simulation is the startup default. Simulated drafts cannot be sent live. It blocks WhatsApp sends and Meta publishing. Linked chats, AI requests and manual data exports can still reach external services. Changing mode clears unsaved chat text, attachments and automation approvals. Previously submitted requests may finish.</p>
+      <form onSubmit={e=>e.preventDefault()}>{modePicker}<button onClick={()=>go(18)}>Outbox ({d.queue.length})</button></form>
       <div className="fields">{(['limit','start','end','delay'] as const).map((k,i)=><div key={k}><p>{['Daily attempts','From hour','Until hour','Review timer · seconds'][i]}</p><input type="number" min={0} max={[500,23,24,3600][i]} value={d[k]} onChange={e=>patch({[k]:Math.min([500,23,24,3600][i],Math.max(0,Math.floor(+e.target.value)))})}/></div>)}</div>
       {d.start>=d.end&&<p>Sending paused. End hour must be later than start hour.</p>}
       <p>Sender for imported contacts</p><select value={sender} onChange={e=>patch({sender:e.target.value})}>{d.numbers.map(n=><option key={n.id} value={n.id}>{n.name}</option>)}</select></article>
-      <article><h2>Workspace</h2><p>Local database · {contacts.length} contacts · {d.messages.length} messages</p>{[1,15,19,20,23,24].map(i=><button key={i} className="line" onClick={()=>go(i)}>{pages[i]} →</button>)}<button onClick={()=>{agree(false);patch({accepted:false});allowAI(false);go(0);arm(false);bridge?.live(false)}}>Review safety note</button></article></section>
+      <article><h2>Workspace</h2><p>Local database · {contacts.length} contacts · {d.messages.length} messages</p>{[1,15,19,20,23,24].map(i=><button key={i} className="line" onClick={()=>go(i)}>{pages[i]} →</button>)}<button onClick={()=>{agree(false);patch({accepted:false});allowAI(false);go(0);arm(false);modeRef.current=false;bridge?.live(false)}}>Review safety note</button></article></section>
       <article><h2>Local snapshots<button disabled={!bridge||busy||failed} onClick={async()=>{if(!bridge)return;wait(true);try{await bridge.backup();showBackups(await bridge.backups());notice('Snapshot created')}catch(e){notice(String(e))}finally{wait(false)}}}>Create backup</button></h2><p>The latest five are kept inside the workspace database. Export a separate copy for device recovery.</p>
       {snapshots.map(x=><div className="line" key={x.id}><strong>{new Date(x.created).toLocaleString()}</strong>{Math.ceil(x.bytes/1024)} KB<button disabled={live||busy||aiAllowed||linked>0} onClick={async()=>{wait(true);try{if(await bridge?.restore(x.id))window.location.reload()}catch(e){notice(String(e))}finally{wait(false)}}}>Restore</button></div>)}</article>
       <article><h2>Data and backups</h2><p>Exports contain private conversations and images. Store them securely.</p><button onClick={()=>download('nx-workspace.json',JSON.stringify(d))}>Export workspace JSON</button><button onClick={()=>exportRows([['Name','Phone','Stage','List'],...contacts.map(c=>[c.name,c.phone,c.stage,c.list||''])])}>Export contacts CSV</button><button onClick={()=>exportRows([reportHead,...reports])}>Export reports</button></article>
     </>}
     {p===18&&d.mcp&&d.mcpDrafts&&<article><h2>Agent proposals<button onClick={()=>bridge?.proposals().then(suggest)}>Refresh</button></h2>
      {proposals.map(x=><div className="line" key={x.id}><b>{who(x.phone)}</b><span className="grow">{x.body}</span><button onClick={()=>{pick(x.phone);write(old=>({...old,[x.phone]:x.body}));go(4)}}>Edit in chat</button><button onClick={async()=>{await bridge?.dismiss(x.id);suggest(old=>old.filter(y=>y.id!==x.id))}}>Dismiss</button></div>)}</article>}
-    {p===18&&<article><h2>Review queue · {d.queue.length}<button onClick={()=>go(17)}>Delivery settings</button></h2><p>{live?'Confirm the exact recipient and text in the desktop dialog.':'Protected mode. No messages leave the outbox.'}</p>{live&&d.jobs.filter(j=>j.id&&!j.paused&&d.queue.some(t=>t.job===j.id)).map(j=><button key={j.id} onClick={()=>approve(j.id!,true)}>{permits[j.id!]>now?'Revoke all approvals':'Review batch'} · {j.name}</button>)}{outbox(d.queue)}</article>}
+    {p===18&&!live&&<article><h2>Simulation · {d.messages.filter(m=>m.simulation).length} completed<button disabled={changing||!d.queue.some(t=>t.simulation)} onClick={()=>simulate(d.queue.filter(t=>t.simulation))}>Simulate all test drafts</button></h2><p>Runs locally, including future test drafts. Existing live drafts stay paused. Simulations never count as deliveries.</p></article>}
+    {p===18&&<article><h2>Review queue · {d.queue.length}<button onClick={()=>go(17)}>Delivery settings</button></h2><p>{live?'Confirm the exact recipient and text in the desktop dialog.':'Simulation mode. No messages leave the outbox.'}</p>{live&&d.jobs.filter(j=>j.id&&!j.paused&&d.queue.some(t=>t.job===j.id&&!t.simulation)).map(j=><button key={j.id} onClick={()=>approve(j.id!,true)}>{permits[j.id!]>now?'Revoke all approvals':'Review batch'} · {j.name}</button>)}{outbox(d.queue)}</article>}
     {p===17&&<>
       <article><h2>Google Sheets · append export</h2><p>Use a dedicated sheet. Rows append to the first tab and repeated exports create duplicates. The OAuth access token stays in memory.</p>
       <form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const type=String(f.get('data'))

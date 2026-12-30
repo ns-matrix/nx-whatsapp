@@ -97,12 +97,14 @@ handler('nx:groups',async id=>{
  if(!device)throw Error('Connect a number first')
  return Object.values(await device.groupFetchAllParticipating()).map(g=>({name:g.subject,id:g.id}))
 })
+let revision=0
 handler('nx:live',async enabled=>{
+ const request=++revision
  live=false
  permits.reset()
- if(enabled&&data().accepted){
-  const answer=await dialog.showMessageBox(win,{type:'warning',message:'Enable individually confirmed WhatsApp sends and Meta publishing until you close this window?',detail:'Only reach people who have agreed. Additional one-hour permissions require separate approval.',buttons:['Keep protected','Enable live review'],defaultId:0,cancelId:0})
-  live=answer.response===1
+ if(enabled===true&&data().accepted){
+  const answer=await dialog.showMessageBox(win,{type:'warning',message:'Switch to Live mode? Real WhatsApp sends and Meta publishing will be available.',detail:'Only reach people who have agreed. Additional one-hour permissions require separate approval.',buttons:['Stay in Simulation','Enable Live'],defaultId:0,cancelId:0})
+  if(request===revision)live=answer.response===1
  }
  return live
 })
@@ -112,40 +114,43 @@ handler('nx:export',async req=>{
  return result.response?api.sheets(req):0
 })
 handler('nx:graph',async req=>{
+ const request=revision
  if(req.action!=='Comments'){
-  if(!live)throw Error('Enable live review first')
+  if(!live)throw Error('Enable Live first')
   const result=await dialog.showMessageBox(win,{message:req.action+' · Publish now?',detail:[req.object,req.text,req.image].join('\n'),buttons:['Cancel','Publish'],defaultId:0,cancelId:0})
-  if(!result.response||!live)return null
+  if(!result.response||!live||revision!==request)return null
  }
  return api.graph(req)
 })
 handler('nx:mcp',()=>[path.join(__dirname,'mcp.cjs').replace('app.asar'+path.sep,'app.asar.unpacked'+path.sep),path.join(app.getPath('userData'),'nx-workspace.sqlite')])
 handler('nx:permit',async ({phone,job,enabled})=>{
+ const request=revision
  if(!enabled){
    if(phone)permits.cancel(phone)
    else permits.reset()
    return 0
  }
- if(!live)throw Error('Enable live review in Settings first')
+ if(!live)throw Error('Enable Live in Settings first')
  const d=data()
- const tasks=job?d.queue.filter(t=>t.job===job):[]
+ const tasks=job?d.queue.filter(t=>t.job===job&&!t.simulation):[]
  if(job&&(!tasks.length||!d.jobs.some(j=>j.id===job&&!j.paused)))throw Error('Select an active campaign with queued recipients')
  if(phone&&(!/^[\w-]+\/\d+@(s\.whatsapp\.net|lid)$/.test(phone)||!d.contacts.some(c=>c.phone===phone&&c.consent&&!c.human)))throw Error('Choose a consenting direct chat')
  if(!job&&!phone)throw Error('Missing scope')
  const answer=await dialog.showMessageBox(win,{type:'warning',message:job?'Approve '+tasks.length+' campaign messages for the next hour?':'Allow up to 10 automatic replies to this chat for one hour?',detail:job?'Review the full recipient list in Outbox before approving. Only the current drafts qualify.\n'+tasks.slice(0,4).map(t=>t.phone+' · '+t.text.slice(0,100)).join('\n'):'Only new messages on '+phone+' can trigger a reply. AI, menu, product and keyword replies may send without further confirmation. Pause or cancel in Chats.',buttons:['Cancel','Approve live delivery'],cancelId:0,defaultId:0})
- if(answer.response!==1||!live)return 0
+ if(answer.response!==1||!live||revision!==request)return 0
  const now=Date.now()
  if(job)permits.approve(tasks,now)
  else permits.grant(phone,now)
  return now+3600000
 })
 handler('nx:send',async (taskId,cloud,automatic=false)=>{
- if(!live||sending)throw Error('Protected or another review is open')
+ if(!live||sending)throw Error('Simulation mode or another review is open')
+ const request=revision
  sending=true
  try{
   function verify(){
    const db=data(),task=db.queue?.find(t=>t.id===taskId)
-   if(!live||!task||!db.accepted||task.due>Date.now())throw Error('Task unavailable or not due')
+   if(request!==revision||!live||!task||task.simulation||!db.accepted||task.due>Date.now())throw Error('Task unavailable or not due')
    if(automatic&&(cloud||!permits.check(db,task)))throw Error('Automatic permission expired or draft no longer eligible')
    const c=db.contacts.find(x=>x.phone===task.phone)
    const identity=task.phone.split('/').pop().replace('@s.whatsapp.net','')
@@ -184,8 +189,7 @@ handler('nx:check',async ({sender,phone})=>{
 handler('nx:media',async ({uid,base,model,key})=>{
  const item=media.get(uid)
  if(!item)throw Error('Media is available for the last 40 attachments of this session only.')
- const url=new URL(base.replace(/\/+$/,'')+(item.audio?'/audio/transcriptions':'/chat/completions'))
- if((url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname)))||url.username||url.password)throw Error('Use HTTPS or localhost')
+ const url=provider.endpoint(base,item.audio?'audio/transcriptions':'chat/completions')
  const result=await dialog.showMessageBox(win,{message:'Share this attachment with '+url.host+'?',detail:'Only continue with permission to process this customer’s media.',buttons:['Cancel','Analyze'],defaultId:0,cancelId:0})
  if(!result.response)return ''
  const wa=await import('baileys')
@@ -210,15 +214,9 @@ handler('nx:media',async ({uid,base,model,key})=>{
 handler('nx:connect',connect)
 handler('nx:stop',stop)
 handler('nx:state',()=>[...connections.values()].map(c=>c.info))
-handler('nx:draft',async ({base,model,key,prompt})=>{
-  const url=new URL(base.replace(/\/+$/,'')+'/chat/completions')
-  if(!['https:','http:'].includes(url.protocol)||(url.protocol==='http:'&&!['localhost','127.0.0.1','[::1]'].includes(url.hostname))||url.username||url.password)throw Error('Use HTTPS or localhost')
-  const res=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(45000),headers:{'Content-Type':'application/json',...(key?{Authorization:'Bearer '+key}:{})},body:JSON.stringify({model,messages:[{role:'system',content:'Draft a concise helpful reply. Do not invent prices or commitments.'},{role:'user',content:prompt}]})})
-  if(!res.ok)throw Error('Provider returned HTTP '+res.status)
-  const text=(await res.json()).choices?.[0]?.message?.content
-  if(typeof text!=='string'||!text.trim())throw Error('No draft returned')
-  return text
-})
+const provider=require('./provider.cjs')
+handler('nx:models',provider.models)
+handler('nx:draft',provider.draft)
 if(!app.requestSingleInstanceLock())app.quit()
 else app.whenReady().then(()=>{
   store=require('./store.cjs')(path.join(app.getPath('userData'),'nx-workspace.sqlite'))
@@ -226,7 +224,7 @@ else app.whenReady().then(()=>{
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',e=>e.preventDefault())
   win.webContents.session.setPermissionRequestHandler((w,p,cb)=>cb(false))
-  win.webContents.on('did-start-navigation',()=>{live=false;permits.reset()})
+  win.webContents.on('did-start-navigation',()=>{revision++;live=false;permits.reset()})
   win.loadURL(origin).catch(console.error)
 })
 app.on('window-all-closed',()=>app.quit())

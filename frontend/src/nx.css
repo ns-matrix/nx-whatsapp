@@ -151,3 +151,16 @@ body,#root{margin:0!important;padding:0!important;max-width:none!important;overf
 #nx .agent{background:#f6f8fb;border:1px solid #e1e9f4;border-radius:15px;margin-top:14px;padding:16px}
 #nx .agent textarea{margin-top:10px}
 @media(max-width:1150px){#nx:has(.inboxMain) aside{width:188px}#nx .inbox4{grid-template-columns:245px minmax(0,1fr)}#nx .inbox4 .peer{padding:8px}#nx .peer button{padding:8px}#nx .composer .tools{margin:4px}}
+#nx .modePicker{display:flex;background:#eef2f6;border-radius:12px;padding:4px;margin:9px 0;gap:3px}
+#nx .modePicker button{flex:1;padding:9px 7px;border-radius:9px;color:#515f73;font-size:13px}
+#nx .modePicker button[aria-pressed=true]{opacity:1;cursor:default;background:#fff;color:#0955b1;box-shadow:0 1px 3px #00153325}
+#nx .modePicker button:last-child[aria-pressed=true],#nx .rail .liveDot{background:#a32d20;color:white}
+#nx .rail :is(.simDot,.liveDot){font-size:11px;padding:8px}
+#nx .provider fieldset{border:0;margin:0;padding:0}
+#nx .provider button[aria-pressed=true]{background:#dfedff;color:#064d9d}
+#nx .provider .fields input{margin:6px 0 12px}
+#nx .provider .connection{display:flex;align-items:center;gap:8px;padding:12px;border-radius:10px;background:#eff4fc}
+#nx .provider .ok{background:#e5f8ed;color:#106441}
+#nx .provider .error{background:#fff0ec;color:#922b19}
+#nx .provider .tools button.dark{background:#172435;color:white}
+#nx .provider select{max-width:100%}

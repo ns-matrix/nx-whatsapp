@@ -4,13 +4,14 @@ Compared against the supplied 1.0.68 screenshot, feature text and interface inde
 
 | Area | In NX | Remaining differences and prerequisites |
 |---|---|---|
+| Delivery modes | Simulation and session-confirmed Live, separate queue handling and local test history | Contacts and business settings remain shared. |
 | Dashboard | Linked accounts, sent/read/receipt cards, chart, review queue, number health and campaigns | Health ring reports local acceptance ratio. No predictive account score. |
 | Chats | Search, unread, pause, ownership, stage, reply timer, manual and test replies, media, handover | New incoming QR messages only. No historical WhatsApp archive or staff login service. |
 | Numbers | Multiple QR slots, consent-based lookup, group selector, outbound text Cloud adapter | Needs a real test device or Meta credentials. Cloud inbox/webhooks and template manager remain absent. |
 | Contacts | CSV/XLSX first worksheet, deduplication, lists, exclusions and export | Imports and conversations only. No phone address-book or group-member harvesting. |
 | Campaigns | Names, deterministic wording choices, recurrence, attachments, spacing, batch approval | App must remain open. No account rotation, automated warm-up or background service. |
 | Automation | Keyword priorities, menu canvas and chat state, wildcard, stage changes, follow-up drafts | Canvas uses text choices. No remote automation webhook service. |
-| AI | Named agents, dashboard, six API presets plus custom URL, context, media analysis, one-page import | Requires provider compatibility and user credentials. No recursive website crawler. |
+| AI | Named agents, dashboard, OpenAI-compatible discovery and test, six API presets plus custom URL, context, media analysis, one-page import | Requires provider compatibility and user credentials. No recursive website crawler. |
 | Commerce | Product photos and edits, orders, bookings, leads, manual or AI-assisted extraction, status drafts, follow-ups, reports | AI suggestions require confirmation. Financial totals are local records. |
 | Social | Meta post and comments adapter, local planner and status drafts | Requires appropriate tokens, object IDs and permissions. No automatic social scheduler or WhatsApp status publication. |
 | Sheets | Manual append exports with an authorized token | No Google sign-in, refresh or automatic synchronization. |

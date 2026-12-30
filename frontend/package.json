@@ -2,7 +2,7 @@
   "name": "nx-frontend",
   "private": true,
   "type": "module",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "scripts": {
     "build:nx": "vite build --base=./ --outDir nx-dist"
   },

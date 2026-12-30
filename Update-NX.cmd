@@ -13,6 +13,7 @@ cd /d "%~dp0" || exit /b 1
 node test.cjs || goto failed
 node test-desktop.cjs || goto failed
 node test-v4.cjs || goto failed
+node test-provider.cjs || goto failed
 cd /d "%ROOT%" || goto failed
 node "%~dp0install.cjs" || goto failed
 call npm start

@@ -1,12 +1,12 @@
 {
   "name": "nx-agent-desktop",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "private": true,
   "main": "electron/main.cjs",
   "scripts": {
     "start": "npm run nx:build && electron .",
     "nx:build": "npm --prefix frontend run build:nx",
-    "test": "node test.cjs && node test-desktop.cjs && node test-v4.cjs",
+    "test": "node test.cjs && node test-desktop.cjs && node test-v4.cjs && node test-provider.cjs",
     "build": "npm run nx:build && electron-builder --win"
   },
   "dependencies": {
