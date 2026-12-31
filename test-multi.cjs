@@ -4,7 +4,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'nx-multi-'))
 let runtime
 async function test(){
- const {withoutNumber,context,defaults,receive,makeTask,profile}=await import('./frontend/src/business.ts')
+ const {newAccount,withoutNumber,context,defaults,receive,makeTask,profile}=await import('./frontend/src/business.ts')
  const accounts=['a','b'],sockets={},sent=[],logout=[]
  const jid='12345678@s.whatsapp.net'
  const addresses=['a/'+jid,'b/'+jid,'b/55112233@lid']
@@ -12,6 +12,25 @@ async function test(){
    webPages:[{url:'https://example.org/contact',text:'Available Monday'},{url:'https://example.org/services',text:'Sprinkler maintenance'}],
    messages:[],jobs:[],rules:[],profiles:accounts.map(id=>({id,instructions:'agent '+id})),
    numbers:accounts.map(id=>({id,profile:id}))}
+ const one=newAccount('a','Alpha'),two=newAccount('b','Beta')
+ one.kb.info='Fire service'
+ one.kb.agent='Answer about fire safety'
+ one.kb.webPages=[{url:'https://one.example',text:'Hydrants'},{url:'https://two.example',text:'Sprinklers'}]
+ two.kb.info='Personalized gifts'
+ const isolated={...db,info:'Shared notes',numbers:[one,two],products:[{name:'Shared catalog',price:100}],rules:[{on:true,word:'hello',reply:'Shared greeting'}]}
+ const prompt=JSON.parse(context(isolated,db.contacts[0],true))
+ assert.equal(prompt.business,'Fire service')
+ assert.equal(prompt.instructions,one.kb.agent)
+ assert.equal(prompt.website.length,2)
+ assert.deepEqual(prompt.catalog,[])
+ assert(!/Fire service|Shared notes|Hydrants|Sprinklers/.test(context(isolated,db.contacts[1],true)))
+ assert.equal(receive(isolated,db.contacts[0],'hello','sample').queue.length,0)
+ one.shared=true
+ assert.equal(JSON.parse(context(isolated,db.contacts[0])).business,'Shared notes')
+ assert.equal(receive(isolated,db.contacts[0],'hello','sample').queue[0].text,'Shared greeting')
+ one.shared=false
+ assert.equal(JSON.parse(context(isolated,db.contacts[0])).business,'Fire service')
+ console.log('PASS isolated account prompts, multiple sites, shared rules and knowledge switching')
  runtime=require('./electron/runtime.cjs')({directory,load:()=>()=>({}),confirm:async()=>({response:1}),
    notify:event=>{
      if(!event.body)return
@@ -44,6 +63,11 @@ async function test(){
      assert.equal(profile(db,c).id,c.phone[0])
      const t={...makeTask(c.phone,'reply '+i,'AI',0),replyTo:db.messages[i].uid}
      db.queue.push(t);save()
+     if(i===0){
+       db.numbers[0].reviewOnly=true;save()
+       await assert.rejects(call('send',t.id,null,true),/review only/)
+       db.numbers[0].reviewOnly=false;save()
+     }
      await call('send',t.id,null,true)
      if(i<2)await new Promise(resolve=>setTimeout(resolve,5100))
    }

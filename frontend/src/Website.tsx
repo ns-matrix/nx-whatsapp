@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import type {DB,WebPage} from './business'
+import type {Knowledge,WebPage} from './business'
 
 function parse(html:string,url:string){
  const node=document.createElement('template')
@@ -21,7 +21,7 @@ function parse(html:string,url:string){
  if(!text)throw Error('No readable text. Use a static page or import text manually.')
  return {text,links:[...links].sort((a,b)=>Number(/service|product|contact|about|faq|price/i.test(b))-Number(/service|product|contact|about|faq|price/i.test(a)))}
 }
-export function Website({d,read,save}:{d:DB,read?:(url:string)=>Promise<string>,save:(pages:WebPage[])=>void}){
+export function Website({d,read,save}:{d:Knowledge,read?:(url:string)=>Promise<string>,save:(pages:WebPage[])=>void}){
  const [url,change]=useState(d.webPages?.[0]?.url||d.sourceURL||'')
  const [busy,wait]=useState(false),[progress,report]=useState('')
  const [preview,show]=useState<WebPage[]>([]),[issues,warn]=useState<string[]>([])
@@ -51,10 +51,10 @@ export function Website({d,read,save}:{d:DB,read?:(url:string)=>Promise<string>,
    <small role="status">{progress}</small>{issues.map(i=><small key={i}>{i}</small>)}
    {preview.map(x=><details key={x.url}><summary>{x.url}</summary><textarea aria-label={'Review '+x.url} value={x.text} onChange={e=>show(preview.map(p=>p===x?{...p,text:e.target.value}:p))}/><button onClick={()=>show(preview.filter(p=>p!==x))}>Skip page</button></details>)}
    {!!preview.length&&<button className="dark" disabled={preview.some(p=>!p.text.trim())} onClick={()=>{
-     if(d.webPages?.length&&!confirm('Replace the current website pages? Manual notes will stay.'))return
-     save(preview);show([]);report('Website content added to the workspace.')
+     const existing=(d.webPages||[]).filter(p=>!preview.some(x=>x.url===p.url))
+     save([...existing,...preview]);show([]);change('');report('Pages added. Matching URLs updated.')
    }}>Use {preview.length} reviewed pages</button>}
-   {!!d.webPages?.length&&<details><summary>{d.webPages.length} active pages · shared by all enabled numbers</summary>
+   {!!d.webPages?.length&&<details><summary>{d.webPages.length} active pages · add another site above</summary>
      {d.webPages.map(x=><details key={x.url}><summary>{x.url}</summary><p>{x.text}</p><button onClick={()=>save(d.webPages!.filter(p=>p!==x))}>Remove page</button></details>)}</details>}
  </section>
 }

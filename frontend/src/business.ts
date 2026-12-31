@@ -3,9 +3,16 @@ export type Script={id:string,name:string,trigger:string,enabled:boolean,steps:S
 export type Profile={id:string,name:string,instructions:string,model:string}
 export type Attachment={name:string,type:string,data:string}
 export type WebPage={url:string,text:string}
+export type Knowledge={info:string,agent:string,webPages?:WebPage[],sourceURL?:string}
+export type Account={reviewOnly?:boolean,name:string,id:string,reconnect?:boolean,profile?:string,aiOff?:boolean,logo?:string,label?:string,description?:string,kb?:Knowledge,shared?:boolean,since?:number}
+export const separate=(n?:Account)=>!!n?.kb&&!n.shared
+export function newAccount(id:string,name:string):Account{return {id,name,kb:{info:'',agent:defaults.agent}}}
+export function accountOf(d:DB,phone:string){
+ return d.numbers?.find(n=>phone.includes('/')?phone.startsWith(n.id+'/'):n.id===(d.sender||d.numbers?.[0]?.id))
+}
 export type Features={webPages?:WebPage[],provider?:string,mcpDrafts?:boolean,scripts?:Script[],profiles?:Profile[],labels?:string[],snippets?:{title:string,body:string}[],staff?:string[],followHours?:number,followText?:string,sourceURL?:string,pace?:number}
 export const paused=(c:Contact,now=Date.now())=>!!c.human||(c.pauseUntil||0)>now
-export const profile=(d:DB,c:Contact)=>d.profiles?.find(x=>x.id===(c.profile||d.numbers?.find(n=>c.phone.startsWith(n.id+'/'))?.profile))
+export const profile=(d:DB,c:Contact)=>d.profiles?.find(x=>x.id===(c.profile||accountOf(d,c.phone)?.profile))
 export function nextStep(flow:Script,step:string|undefined,input:string){
  const current=flow.steps.find(s=>s.id===step)
  if(!current)return flow.steps[0]
@@ -23,7 +30,7 @@ export type Ticket={id:string,kind:string,phone:string,title:string,amount:numbe
 export type Card={id:string,channel:string,title:string,body:string,when:string,done:boolean}
 export type Task={simulation?:boolean,ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
 export type Flow={word:string,reply:string,stage:string,hand:boolean,on:boolean}
-export type DB=Features & {voiceModel?:string,mcp?:boolean,sender?:string,numbers:{name:string,id:string,reconnect?:boolean,profile?:string,aiOff?:boolean}[],contacts:Contact[],messages:Msg[],jobs:Job[],rules:{word:string,reply:string,on:boolean}[],base:string,model:string,
+export type DB=Features & {voiceModel?:string,mcp?:boolean,sender?:string,numbers:Account[],contacts:Contact[],messages:Msg[],jobs:Job[],rules:{word:string,reply:string,on:boolean}[],base:string,model:string,
   accepted:boolean,info:string,agent:string,limit:number,start:number,end:number,delay:number,products:Item[],tickets:Ticket[],cards:Card[],queue:Task[],blocked:string[],flows:Flow[],audit:string[],autoAI:boolean}
 export const defaults={accepted:false,info:'',agent:'Reply in the customer’s language. Ask for missing information. Never invent prices.',limit:20,start:9,end:19,delay:15,products:[],tickets:[],cards:[],queue:[],blocked:[],flows:[],audit:[],autoAI:false}
 export const id=()=>crypto.randomUUID()
@@ -46,6 +53,8 @@ export function receive(d:DB,c:Contact,text:string,uid?:string,attachment?:strin
    next.contacts=next.contacts.map(x=>x.phone===phone?{...x,human:true,cursor:undefined}:x)
    return next
  }
+ // Dedicated businesses must never send the workspace's shared rules or catalog.
+ if(separate(accountOf(d,phone)))return next
  const menu=d.scripts?.find(x=>x.enabled&&x.trigger.trim().toLowerCase()===word)||
     d.scripts?.find(x=>x.enabled&&x.steps.some(s=>s.id===c.cursor))
  if(menu){
@@ -118,7 +127,7 @@ export function websiteFacts(pages:WebPage[],question:string){
 }
 export function withoutNumber(d:DB,id:string,nextId:string):DB{
  const left=d.numbers.filter(n=>n.id!==id)
- if(!left.length)left.push({id:nextId,name:'Number 1'})
+ if(!left.length)left.push(newAccount(nextId,'Number 1'))
  const owns=(s:string)=>s.startsWith(id+'/')
  const defaultRemoved=(d.sender||d.numbers[0]?.id)===id
  return {...d,numbers:left,sender:defaultRemoved?left[0].id:d.sender,
@@ -127,7 +136,17 @@ export function withoutNumber(d:DB,id:string,nextId:string):DB{
   contacts:d.contacts.map(c=>owns(c.phone)?{...c,human:true,consent:false}:c)}
 }
 export function context(d:DB,c:Contact,live=false){
- return JSON.stringify({instructions:profile(d,c)?.instructions||d.agent,business:d.info,website:websiteFacts(d.webPages||[],d.messages.filter(m=>m.phone===c.phone&&!m.out&&(m.uid||!live)).slice(-2).map(m=>m.text).join(' ')),catalog:d.products.map(({name,price})=>({name,price})),history:d.messages.filter(m=>m.phone===c.phone&&(live?(m.live||(!m.out&&!!m.uid)):true)).slice(-10).map(m=>[m.out?'agent':'customer',m.text,m.analysis||''])})
+ const n=accountOf(d,c.phone)
+ const isolated=separate(n)
+ const kb=isolated?n!.kb!:d
+ const history=d.messages.filter(m=>m.phone===c.phone&&m.time>=(n?.since||0)&&(!live||m.live||(!m.out&&!!m.uid))).slice(-10)
+ const query=history.filter(m=>!m.out).slice(-2).map(m=>m.text).join(' ')
+ return JSON.stringify({
+   instructions:profile(d,c)?.instructions||kb.agent,
+   business:kb.info,website:websiteFacts(kb.webPages||[],query),
+   catalog:isolated?[]:d.products.map(({name,price})=>({name,price})),
+   history:history.map(m=>[m.out?'agent':'customer',m.text,m.analysis||''])
+ })
 }
 
 export function scopeDrafts(old:DB,next:DB,live:boolean):DB{

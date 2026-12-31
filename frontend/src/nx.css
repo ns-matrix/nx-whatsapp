@@ -164,3 +164,59 @@ body,#root{margin:0!important;padding:0!important;max-width:none!important;overf
 #nx .provider .error{background:#fff0ec;color:#922b19}
 #nx .provider .tools button.dark{background:#172435;color:white}
 #nx .provider select{max-width:100%}
+
+/* Account controls and reply setup */
+#nx .nxBack,#nx .accountActions summary{display:inline-grid;place-items:center;flex:none;width:40px;height:40px;border-radius:12px;background:#f1f5fa;color:#214971;padding:0;cursor:pointer}
+#nx .nxBack:hover,#nx .accountActions summary:hover,#nx .accountActions[open] summary{background:#dfecff;color:#00499c}
+#nx .accountActions summary::-webkit-details-marker{display:none}
+#nx .accountActions{position:relative;flex:none}
+#nx .accountActions[open]{z-index:7}
+#nx .accountActions>div{position:absolute;right:0;top:46px;width:min(247px,74vw);background:white;padding:7px;border:1px solid #dae2ef;box-shadow:0 10px 32px #10294b21;border-radius:16px}
+#nx .accountActions button{width:100%;justify-content:flex-start;color:#293948;min-height:42px}
+#nx .accountActions .danger{color:#ad2929;border-top:1px solid #edf0f5}
+#nx article.accountCard{overflow:visible}
+#nx .accountCard:last-child:has(.accountActions[open]){padding-bottom:180px}
+#nx .accountLogo{background:#ebf3ff;color:#1056a1;display:grid;place-items:center;width:52px;height:52px;object-fit:contain;flex:none;border-radius:16px;font-size:18px;border:1px solid #deebfa}
+#nx img.accountLogo{background:white}
+#nx .accountCard .grow{min-width:130px}
+#nx .accountCard>.line,#nx .replyNumber{flex-wrap:wrap;padding-top:0}
+#nx .accountLinks,#nx .chatState{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#nx .accountLinks{margin-top:12px}
+#nx .accountLinks button:not(.dark){background:#f2f6fc;gap:6px}
+#nx .accountLinks button:not(.dark):hover{background:#e1edff}
+#nx .chatState{background:#f4f8fe;padding:4px 14px;color:#294568;font-size:13px}
+#nx .chatState button{padding:6px 9px;font-size:13px}
+#nx .accountEditor label,#nx .knowledge label{border:0;margin:14px 0;padding:0;font-size:14px;font-weight:600;flex-wrap:wrap}
+#nx .accountEditor .fields label{display:grid;gap:7px}
+#nx .accountEditor .fields :is(input,select){font-weight:400;width:100%}
+#nx .accountEditor .line{flex-wrap:wrap}
+#nx .knowledge .modePicker{max-width:480px}
+#nx .knowledge .modePicker button[aria-pressed=true]{background:white;color:#0753aa}
+#nx .knowledge h2:not(:first-child),#nx .replyHome h2:not(:first-child){margin-top:24px}
+#nx .knowledge summary,#nx .replyHome summary,#nx .settingGroup>summary{cursor:pointer;padding:14px 0;font-weight:600;color:#244264}
+#nx .knowledge textarea{min-height:110px;margin:10px 0}
+#nx .knowledge details{overflow-wrap:anywhere}
+#nx .knowledge form{flex-wrap:wrap}
+#nx main>.settingGroup{background:white;border:1px solid #e3e9ef;border-radius:18px;padding:2px 20px}
+#nx .settingGroup article{box-shadow:none;border:0;padding:16px 0}
+#nx .replyHome .modePicker{max-width:370px}
+#nx .replyNumber{padding:14px 8px}
+#nx .replyNumber.current{background:#f3f8ff;border-radius:12px}
+#nx .replyNumber .grow{min-width:145px}
+#nx .replyNumber .accountLogo{width:40px;height:40px;border-radius:12px}
+#nx .replyHome>small{margin-top:12px}
+#nx .replyHome details{margin-top:14px;border-top:1px solid #e6ebf3}
+@media(max-width:800px){
+ #nx .accountCard>.line{gap:8px}
+ #nx .accountCard .grow{flex:1 0 calc(100% - 108px)}
+ #nx .accountCard .accountActions{order:-1}
+ #nx .accountCard .accountLogo,#nx .accountCard .grow{order:-2}
+ #nx .accountCard .line>.dark{margin-left:auto}
+ #nx .replyNumber select{width:100%}
+ #nx .chatState{flex:none}
+}
+@media(max-width:800px){
+ #nx header>div{flex:1 0 calc(100% - 56px)}
+ #nx .accountActions[open]{z-index:7}
+ #nx .accountCard:has(.accountActions[open]){margin-bottom:24px}
+}

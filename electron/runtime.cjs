@@ -166,6 +166,7 @@ handler('nx:send',async (taskId,cloud,automatic=false)=>{
    if(!/^([0-9]+@(s\.whatsapp\.net|lid)|[0-9-]+@g\.us)$/.test(jid))throw Error('Invalid address')
    const conn=connections.get(sender)
    if(cloud&&(task.phone.includes('/')||task.photo||task.file))throw Error('Cloud API requires a numeric contact and text only')
+   if(automatic&&!task.job&&db.numbers.find(n=>n.id===sender)?.reviewOnly)throw Error('This number is set to review only')
    if(automatic&&task.source==='AI'&&db.numbers.find(n=>n.id===sender)?.aiOff)throw Error('AI disabled for this sender')
    if(!cloud&&(!db.numbers.some(n=>n.id===sender)||removing.has(sender)))throw Error('Sender removed or unavailable')
    if(!cloud&&conn?.info.status!=='Connected')throw Error('Connect the selected number')
