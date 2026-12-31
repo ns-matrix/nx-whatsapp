@@ -8,11 +8,11 @@ import {useEffect,useRef,useState} from 'react'
 import {LayoutDashboard,Smartphone,Share2,CalendarDays,MessageCircle,Columns3,MessagesSquare,Users,Download,Send,UsersRound,CircleDashed,Clock,Reply,Workflow,Sparkles,Settings2,PanelLeft,Search,Eye,Check,ShieldCheck,Paperclip,Layers,History,Box,Notebook,CalendarClock,ChartColumn,BookOpen,Ban} from 'lucide-react'
 import './nx.css'
 
-import {accountOf,separate,newAccount,type Account,type Knowledge,withoutNumber,scopeDrafts,simulateTasks,paused,profile,personalize,type Attachment,defaults,contact,receive,schedule,optOut,blocked,context,makeTask,id,csv,audience,type Contact,type Job,type DB,type Ticket,type Task} from './business'
-type Update={attachment?:string,receipt?:number,id:string,status:string,qr?:string,jid?:string,body?:string,name?:string,uid?:string}
+import {type Plan,accountOf,separate,newAccount,type Account,type Knowledge,withoutNumber,scopeDrafts,simulateTasks,paused,profile,personalize,type Attachment,defaults,contact,receive,schedule,optOut,blocked,context,makeTask,id,csv,audience,type Contact,type Job,type DB,type Ticket,type Task} from './business'
+type Update={plan?:Plan,attachment?:string,receipt?:number,id:string,status:string,qr?:string,jid?:string,body?:string,name?:string,uid?:string}
 type Snapshot={id:number,created:number,bytes:number}
 type Proposal={id:string,phone:string,body:string,created:number}
-type Bridge={credential?:(v:Record<string,string>)=>Promise<boolean>,phone?:boolean,models:(v:Record<string,string>)=>Promise<string[]>,backups:()=>Promise<Snapshot[]>,backup:()=>Promise<number>,restore:(id:number)=>Promise<boolean>,proposals:()=>Promise<Proposal[]>,dismiss:(id:string)=>Promise<void>,page:(url:string)=>Promise<string>,health:()=>Promise<Record<string,{sent:number,failed:number,attempts:number}>>,check:(req:unknown)=>Promise<boolean>,media:(req:unknown)=>Promise<string>,read:()=>string|null,write:(s:string)=>Promise<void>,live:(b:boolean)=>Promise<boolean>,mcp:()=>Promise<string[]>,export:(req:unknown)=>Promise<number>,graph:(req:unknown)=>Promise<{id:string}|{title:string,body:string}[]|null>,permit:(req:unknown)=>Promise<number>,send:(id:string,cloud?:unknown,automatic?:boolean)=>Promise<{uid:string,sender:string}|null>,groups:(id:string)=>Promise<{name:string,id:string}[]>,listen:(fn:(u:Update)=>void)=>()=>void,state:()=>Promise<Update[]>,connect:(id:string)=>Promise<void>,remove:(id:string)=>Promise<{loggedOut:boolean}>,stop:(id:string)=>Promise<void>,draft:(req:Record<string,string>)=>Promise<string>}
+type Bridge={mode?:()=>Promise<boolean>,credential?:(v:Record<string,string>)=>Promise<boolean>,phone?:boolean,models:(v:Record<string,string>)=>Promise<string[]>,backups:()=>Promise<Snapshot[]>,backup:()=>Promise<number>,restore:(id:number)=>Promise<boolean>,proposals:()=>Promise<Proposal[]>,dismiss:(id:string)=>Promise<void>,page:(url:string)=>Promise<string>,health:()=>Promise<Record<string,{sent:number,failed:number,attempts:number}>>,check:(req:unknown)=>Promise<boolean>,media:(req:unknown)=>Promise<string>,read:()=>string|null,write:(s:string)=>Promise<void>,live:(b:boolean)=>Promise<boolean>,mcp:()=>Promise<string[]>,export:(req:unknown)=>Promise<number>,graph:(req:unknown)=>Promise<{id:string}|{title:string,body:string}[]|null>,permit:(req:unknown)=>Promise<number>,send:(id:string,cloud?:unknown,automatic?:boolean)=>Promise<{uid:string,sender:string}|null>,groups:(id:string)=>Promise<{name:string,id:string}[]>,listen:(fn:(u:Update)=>void)=>()=>void,state:()=>Promise<Update[]>,connect:(id:string)=>Promise<void>,remove:(id:string)=>Promise<{loggedOut:boolean}>,stop:(id:string)=>Promise<void>,draft:(req:Record<string,string>)=>Promise<string>}
 const bridge=(window as Window & {nxDesktop?:Bridge}).nxDesktop
 const pages=['Dashboard','Numbers','Facebook & Instagram','Content planner','Chats','Pipeline','Comments','Contacts','Grabbers','Campaigns','Group sender','Status','Schedules','Auto-reply','Flows','AI assistant','Activity','Settings','Outbox','Products','Orders','Follow-ups','Reports','Knowledge','Opt-outs','AI dashboard','AI agents','Saved replies','Bookings','Leads']
 const icons=[LayoutDashboard,Smartphone,Share2,CalendarDays,MessageCircle,Columns3,MessagesSquare,Users,Download,Send,UsersRound,CircleDashed,Clock,Reply,Workflow,Sparkles,History,Settings2,Send,Box,Notebook,CalendarClock,ChartColumn,BookOpen,Ban,Sparkles,UsersRound,Notebook,CalendarDays,Users]
@@ -52,7 +52,7 @@ export default function App(){
     setErrors(old=>({...old,[phone]:msg}))
     notice(msg)
     setStatus({type:'error',msg})
-    if(/HTTP (401|403)/.test(msg)){generation.current++;allowAI(false)}
+    if(/HTTP (401|403)/.test(msg)){generation.current++;allowAI(false);if(autoSince&&aiAllowed)void replyMode(false)}
     set(old=>({...old,audit:[new Date().toLocaleString()+' · AI failed · '+msg,...old.audit].slice(0,500)}))
   }
   async function syncProvider(action='status'){
@@ -65,7 +65,7 @@ export default function App(){
       if(bridge.credential)stored=await bridge.credential({action,base:d.base,key:action==='save'?key:''})
       if(checkId.current!==id)return
       markSaved(stored)
-      if(action!=='status'){typedKey.current='';secret('');generation.current++;allowAI(false)}
+      if(action!=='status'){typedKey.current='';secret('');generation.current++;allowAI(false);if(autoSince&&aiAllowed)void replyMode(false)}
       if(action==='forget'){listModels([]);setStatus({type:'idle',msg:'Key cleared for this URL.'});return}
       if(!stored&&!['localhost','127.0.0.1','[::1]'].includes(new URL(d.base).hostname)){
         setStatus({type:'idle',msg:'No saved API key. Enter your key in AI assistant or use Fetch models for a keyless provider.'})
@@ -96,7 +96,7 @@ export default function App(){
       const body=u.body
       if(body&&u.jid){
         const c=contact(u.name||'',u.id+'/'+u.jid)
-        set(old=>receive(old,old.contacts.find(x=>x.phone===c.phone)||c,body,u.uid,u.attachment))
+        set(old=>receive(old,old.contacts.find(x=>x.phone===c.phone)||c,body,u.uid,u.attachment,u.plan))
       }else update(s=>({...s,[u.id]:u}))
     }
     const off=bridge?.listen(event)
@@ -301,21 +301,40 @@ export default function App(){
   }
   const [cloud,setCloud]=useState({object:'',token:'',version:''})
   const [autoSince,setAutoSince]=useState(0)
+  useEffect(()=>{
+    if(!live||!bridge?.mode||changing)return
+    let active=true
+    const sync=()=>bridge.mode!().then(on=>{
+      if(active&&!on&&!transition.current){
+        generation.current++;modeRef.current=false;arm(false);setAutoSince(0);allowAI(false);authorize({})
+        notice('Live session ended. Start Live auto-reply again to resume.')
+      }
+    }).catch(()=>{})
+    sync()
+    const interval=setInterval(sync,5000)
+    return ()=>{active=false;clearInterval(interval)}
+  },[live,changing,p])
   async function replyMode(enabled:boolean,withAI=false){
-    if(!bridge||!live||transition.current||sending)return
+    if(!bridge||(!live&&!withAI)||transition.current||sending||removing)return
     transition.current=true;switching(true)
     try{
       if(withAI){
         if(!linked||!d.numbers.some(n=>status[n.id]?.status==='Connected'&&!n.aiOff&&!n.reviewOnly))return notice('Link a number with AI enabled in Numbers.')
         if(!d.model.trim()||!d.base)return notice('Choose an AI provider and model first.')
-        if(d.delay>=300||!d.limit||d.start>=d.end)return notice('Choose valid sending hours, a positive daily limit and a delay below 300 seconds.')
-        if(!confirm('Test '+d.model+' with a short prompt, then send AI replies automatically to consenting direct chats on enabled numbers? Chat context, website excerpts and business data will be shared with '+d.base+'. Provider charges may apply.'))return
+        if(!d.limit||d.start>=d.end)return notice('Choose valid sending hours and a positive daily limit.')
+        if(!confirm('Start Live auto-reply on enabled numbers? Direct messages will receive real replies without review. Guided accounts invite new customers to reply START. The AI receives recent chat context, business knowledge and collected answers at '+d.base+'. Provider charges may apply.'+(!live?' Switching to Live clears unsaved chat text and attachments.':'')))return
         notice('Verifying chat access…')
         await bridge.draft({...auth,model:d.model,prompt:'Connection test. Return just OK.'})
         setStatus({type:'ok',msg:'Chat access verified for '+d.model})
       }
+      if(enabled&&(!live||(bridge.mode&&!await bridge.mode()))){
+        const approved=await bridge.live(true)
+        arm(approved);modeRef.current=approved;setAutoSince(0);authorize({});allowAI(false)
+        if(!approved)return notice('Live activation cancelled. No messages sent.')
+        write({});attach(undefined);edit(emptyJob);index(-1);attempted.current.clear()
+      }
       const start=Date.now()
-      const on=await bridge.permit({replies:true,enabled})
+      const on=await bridge.permit({replies:true,enabled,guided:withAI})
       if(on&&withAI){aiStart.current=start;allowAI(true)}
       setAutoSince(on?start:0)
       authorize(old=>Object.fromEntries(Object.entries(old).filter(([id])=>d.jobs.some(j=>j.id===id))))
@@ -323,6 +342,7 @@ export default function App(){
     }catch(e){notice(readable(e));if(withAI)setStatus({type:'error',msg:readable(e)})}finally{transition.current=false;switching(false)}
   }
   function eligible(t:Task){
+    if(t.guided&&(!aiAllowed||!accountOf(d,t.phone)?.guided))return false
     if(!t.job&&accountOf(d,t.phone)?.reviewOnly)return false
     if(t.source==='AI'&&d.numbers.find(n=>t.phone.startsWith(n.id+'/'))?.aiOff)return false
     if(t.job)return permits[t.job]>now&&!d.jobs.find(j=>j.id===t.job)?.paused
@@ -347,7 +367,7 @@ export default function App(){
     if(!live||changing||failed||sending||!d.accepted||nextTry.current>now)return
     const hour=new Date(now).getHours()
     if(hour<d.start||hour>=d.end)return
-    const task=d.queue.find(t=>!t.simulation&&t.due<=now&&!attempted.current.has(t.id)&&eligible(t)&&status[t.phone.includes('/')?t.phone.split('/')[0]:sender]?.status==='Connected'&&d.contacts.some(c=>c.phone===t.phone&&c.consent&&!paused(c))&&!blocked(d,t.phone))
+    const task=d.queue.find(t=>!t.simulation&&t.due<=now&&!attempted.current.has(t.id)&&eligible(t)&&status[t.phone.includes('/')?t.phone.split('/')[0]:sender]?.status==='Connected'&&d.contacts.some(c=>c.phone===t.phone&&(c.consent||t.guided&&c.consent!==false)&&!paused(c))&&!blocked(d,t.phone))
     if(task){
       attempted.current.add(task.id);nextTry.current=now+Math.max(6,d.pace||0)*1000
       void deliver(task,false,true)
@@ -359,7 +379,7 @@ export default function App(){
     try{
       const result=await bridge.send(t.id,official?cloud:undefined,automatic)
       if(!result)return
-      set(old=>({...old,queue:old.queue.filter(x=>x.id!==t.id&&(t.source!=='Manual'||x.phone!==t.phone||!x.replyTo||!!x.simulation===live)),messages:[...old.messages,{phone:t.phone,out:true,text:t.text||t.file?.name||'Attachment',time:Date.now(),live:true,auto:['Rule','AI','Flow'].includes(t.source),...result}]}))
+      set(old=>({...old,contacts:t.source==='Guide'?old.contacts.map(c=>c.phone===t.phone&&c.guide?.stage==='start'?{...c,guide:{...c.guide,sent:true}}:c):old.contacts,queue:old.queue.filter(x=>x.id!==t.id&&(t.source!=='Manual'||x.phone!==t.phone||!x.replyTo||!!x.simulation===live)),messages:[...old.messages,{phone:t.phone,out:true,text:t.text||t.file?.name||'Attachment',time:Date.now(),live:true,auto:['Guide','Rule','AI','Flow'].includes(t.source),...result}]}))
       notice('Accepted by WhatsApp. Receipts update separately.')
     }catch(e){const msg=readable(e);notice(msg);set(old=>({...old,audit:[new Date().toLocaleString()+' · Send failed · '+who(t.phone)+' · '+msg,...old.audit].slice(0,500)}))}finally{lock(false)}
   }
@@ -390,26 +410,28 @@ export default function App(){
     return [dt.toLocaleDateString('en-GB'),msgs.filter(m=>!m.out&&m.uid).length,msgs.filter(m=>m.live).length,contacts.filter(c=>c.created&&match(c.created)).length,orders.length,orders.filter(t=>t.state==='Delivered').reduce((s,t)=>s+t.amount,0)]
   })
   const chatOverride=Object.keys(permits).some(k=>k.includes('/')&&permits[k]>now)
-  const aiButton=<button disabled={checking&&!aiAllowed} onClick={()=>{if(aiAllowed){generation.current++;return allowAI(false)}if(!d.model||!d.base)return notice('Set the model and URL first.');if(confirm('Automatically share recent incoming chats, product prices and business info with '+d.base+' for drafts this session?')){aiStart.current=Date.now();allowAI(true)}}}>{aiAllowed?'Stop automatic drafts':'Enable AI drafts for this session'}</button>
+  const aiButton=<button disabled={!!autoSince||checking&&!aiAllowed} onClick={()=>{if(aiAllowed){generation.current++;return allowAI(false)}if(!d.model||!d.base)return notice('Set the model and URL first.');if(confirm('Automatically share recent incoming chats, product prices and business info with '+d.base+' for drafts this session?')){aiStart.current=Date.now();allowAI(true)}}}>{aiAllowed?'Stop AI drafting':'Prepare drafts for review'}</button>
   const reportHead=['Date','Incoming','Sent','Contacts','Orders','Delivered ₹']
   function reason(t:Task){
     if(t.simulation)return ''
     const c=d.contacts.find(x=>x.phone===t.phone)
     if(blocked(d,t.phone))return 'Opted out · sending blocked'
     if(!c)return 'Contact missing'
-    if(!c.consent)return 'Consent missing · record only if the contact agreed'
+    if(!c.consent&&!t.guided)return 'Consent missing · record only if the contact agreed'
     if(t.phone.includes('/')&&!d.numbers.some(n=>t.phone.startsWith(n.id+'/')))return 'Sender removed'
+    if(t.guided&&!eligible(t))return 'Guided reply expired or paused. Wait for a new customer message.'
     if(t.source==='Manual'&&!t.job)return ''
     if(c.human)return 'Human handover · reply manually or resume rules'
     if(paused(c))return 'Automation paused · resume AI in Chats'
     return ''
   }
+  function autoPending(t:Task){return live&&!t.simulation&&eligible(t)&&!reason(t)&&!attempted.current.has(t.id)}
   const outbox=(list:Task[])=>list.length?list.slice().sort((a,b)=>a.due-b.due).map(t=><div className="line task" key={t.id}>
     {t.file&&<small>{t.file.name}</small>}{t.photo&&<img src={t.photo} width="60" alt="Attachment"/>}
-    <div className="grow">{live&&!t.simulation&&eligible(t)&&!reason(t)&&!attempted.current.has(t.id)&&<b className="amber">Live approval active</b>}<strong>{who(t.phone)} · {t.source}</strong><small>{displayChat(t.phone)} · {t.due>now+60000?new Date(t.due).toLocaleString():t.due>now?Math.ceil((t.due-now)/1000)+'s to review':'Ready for review'}</small><p>{t.text}</p>{p!==4&&live&&reason(t)&&<small role="status">{reason(t)} {contacts.some(c=>c.phone===t.phone)&&<button onClick={()=>{pick(t.phone);go(4);detail(true)}}>Chat details</button>}</small>}</div>
+    <div className="grow">{autoPending(t)&&<b className="green">Automatic delivery</b>}<strong>{who(t.phone)} · {t.source}</strong><small>{displayChat(t.phone)} · {autoPending(t)?'Queued for automatic delivery':t.guided?'Awaiting a new message':t.due>now+60000?new Date(t.due).toLocaleString():t.due>now?Math.ceil((t.due-now)/1000)+'s to review':'Ready for review'}</small><p>{t.text}</p>{p!==4&&live&&reason(t)&&<small role="status">{reason(t)} {contacts.some(c=>c.phone===t.phone)&&<button onClick={()=>{pick(t.phone);go(4);detail(true)}}>Chat details</button>}</small>}</div>
     <button onClick={()=>cancel(t)}>Cancel</button>
     {live&&!t.simulation&&cloud.token&&!t.file&&!t.photo&&!t.phone.includes('/')&&<button disabled={!!reason(t)||!live||failed||sending||t.due>now} onClick={()=>deliver(t,true)}>Review Cloud send</button>}
-    {t.simulation?(live?<span className="amber">Simulation only</span>:<button disabled={changing} onClick={()=>simulate([t])}>Simulate send</button>):!live?<span className="amber">Live draft · paused</span>:t.due>now?<button onClick={()=>patch({queue:d.queue.map(x=>x===t?{...x,due:Date.now()}:x)})}>Review now</button>:<button className="dark" disabled={!!reason(t)||!live||sending||failed} onClick={()=>deliver(t)}>Review & send</button>}
+    {t.simulation?(live?<span className="amber">Simulation only</span>:<button disabled={changing} onClick={()=>simulate([t])}>Simulate send</button>):!live?<span className="amber">Live draft · paused</span>:autoPending(t)||t.guided?null:t.due>now?<button onClick={()=>patch({queue:d.queue.map(x=>x===t?{...x,due:Date.now()}:x)})}>Review now</button>:<button className="dark" disabled={!!reason(t)||!live||sending||failed} onClick={()=>deliver(t)}>Review & send</button>}
   </div>):<p>Nothing waiting for review.</p>
   const channel=p===2?'Social':p===6?'Comments':p===11?'Status':'Planner'
   const liveMessages=today.filter(m=>m.live)
@@ -429,7 +451,7 @@ export default function App(){
     if(m.out||!m.uid||requests.current.has(m.uid))continue
     const c=d.contacts.find(x=>x.phone===m.phone)
     const account=d.numbers.find(n=>m.phone.startsWith(n.id+'/'))
-    if(!account||account.aiOff||!c||(live&&!c.consent)||blocked(d,m.phone)||paused(c)||d.queue.some(x=>x.phone===c.phone&&!!x.simulation!==live&&(x.replyTo===m.uid||x.source==='Manual'&&!x.job)))continue
+    if(!account||account.aiOff||!c||(live&&!c.consent&&!m.guided)||(live&&account.guided&&autoSince&&!m.guided)||blocked(d,m.phone)||paused(c)||d.queue.some(x=>x.phone===c.phone&&!!x.simulation!==live&&(x.replyTo===m.uid||x.source==='Manual'&&!x.job)))continue
     const uid=m.uid
     const inSimulation=!modeRef.current
     const timer=setTimeout(()=>{
@@ -438,9 +460,10 @@ export default function App(){
       requests.current.add(uid)
       bridge.draft({...auth,model:profile(d,c)?.model||d.model,prompt:context(d,c,live)}).then(text=>{
         if(generation.current!==run)return
+        if(m.intro&&account.brochure&&!/\bbrochure\b/i.test(text))text+='\n\nReply BROCHURE for our PDF.'
         setErrors(old=>({...old,[c.phone]:''}))
         setStatus({type:'ok',msg:'Chat completion succeeded.'})
-        set(old=>(live&&!old.contacts.some(person=>person.phone===c.phone&&person.consent))||!old.numbers.some(n=>n.id===account.id&&!n.aiOff)||old.messages.filter(x=>x.phone===c.phone).at(-1)?.uid!==uid||blocked(old,c.phone)||paused(old.contacts.find(x=>x.phone===c.phone)||c)||old.queue.some(t=>t.phone===c.phone&&!!t.simulation!==live&&(t.replyTo===uid||t.source==='Manual'&&!t.job))?old:{...old,queue:[...old.queue,{...makeTask(c.phone,text,'AI',Date.now()+Math.max(5,old.delay)*1000),replyTo:uid,simulation:inSimulation}],audit:[new Date().toLocaleString()+' · AI draft · '+c.name,...old.audit]})
+        set(old=>(live&&!old.contacts.some(person=>person.phone===c.phone&&(person.consent||m.guided&&person.consent!==false)))||!old.numbers.some(n=>n.id===account.id&&!n.aiOff)||old.messages.filter(x=>x.phone===c.phone).at(-1)?.uid!==uid||blocked(old,c.phone)||paused(old.contacts.find(x=>x.phone===c.phone)||c)||old.queue.some(t=>t.phone===c.phone&&!!t.simulation!==live&&(t.replyTo===uid||t.source==='Manual'&&!t.job))?old:{...old,queue:[...old.queue,{...makeTask(c.phone,text,'AI',Date.now()+(autoSince?0:Math.max(5,old.delay)*1000)),guided:m.guided,replyTo:uid,simulation:inSimulation}],audit:[new Date().toLocaleString()+' · AI draft · '+c.name,...old.audit]})
       }).catch(e=>{if(generation.current===run)aiError(e,c.phone)})
     },Math.max(0,m.time+1800-Date.now()))
     timers.push(timer)
@@ -495,10 +518,10 @@ export default function App(){
      </section>
      <section className="conversation">{active?<><div className="peer"><b className="initial">{active.name[0]}</b><div className="grow"><strong>{active.name}</strong><small>{displayChat(selected)} · {active.stage} {active.owner?' · '+active.owner:''}</small></div>
        <button className="outline" onClick={()=>{if(!paused(active)&&permits[selected]>now)void approve(selected);change(active,{pauseUntil:paused(active)?0:Date.now()+86400000,human:false,cursor:undefined})}}>{paused(active)?'Resume AI':'Pause AI 24 h'}</button><button onClick={()=>detail(!details)}>{details?'Close':'Details'}</button></div>
-       {live&&<div className="chatState"><span>{blocked(d,selected)?'Opted out':!active.consent?'Consent needed before sending':paused(active)?'Automation paused':!selected.includes('/')?'Imported contact':status[selected.split('/')[0]]?.status!=='Connected'?'Sender offline':accountOf(d,selected)?.aiOff?'AI disabled for this number':accountOf(d,selected)?.reviewOnly||!autoSince&&!(permits[selected]>now)?'Review replies':aiAllowed?'AI auto-reply on':'Rules only'}</span>
-       {!blocked(d,selected)&&!active.consent?<button onClick={()=>{if(confirm('Has this customer agreed to receive messages from this business?'))change(active,{consent:true})}}>Record consent</button>:<button onClick={()=>go(17,accountOf(d,selected)?.id)}>Reply settings</button>}
+       {live&&<div className="chatState"><span>{blocked(d,selected)?'Opted out':active.guide&&accountOf(d,selected)?.guided&&autoSince&&aiAllowed&&!paused(active)?(active.guide.started?'Guided support · '+(active.guide.location||active.guide.stage):'Waiting for START'):!active.consent?'Consent needed before sending':paused(active)?'Automation paused':!selected.includes('/')?'Imported contact':status[selected.split('/')[0]]?.status!=='Connected'?'Sender offline':accountOf(d,selected)?.aiOff?'AI disabled for this number':accountOf(d,selected)?.reviewOnly||!autoSince&&!(permits[selected]>now)?'Review replies':aiAllowed?'AI auto-reply on':'Rules only'}</span>
+       {!blocked(d,selected)&&!active.consent&&!active.guide?<button onClick={()=>{if(confirm('Has this customer agreed to receive messages from this business?'))change(active,{consent:true})}}>Record consent</button>:<button onClick={()=>go(17,accountOf(d,selected)?.id)}>Reply settings</button>}
        {active.consent&&!paused(active)&&!autoSince&&!accountOf(d,selected)?.reviewOnly&&selected.includes('/')&&!selected.endsWith('@g.us')&&<button onClick={()=>approve(selected)}>{permits[selected]>now?'Stop auto-reply':'Allow for 1 hour'}</button>}</div>}
-       {details&&<div className="customer"><div className="fields"><select value={active.stage} onChange={e=>change(active,{stage:e.target.value})}>{stages.map(s=><option key={s}>{s}</option>)}</select>
+       {details&&<div className="customer">{active.guide&&<p>Guided enquiry · {active.guide.name||'Name pending'} · {active.guide.location||'Area pending'} · {active.guide.stage}</p>}<div className="fields"><select value={active.stage} onChange={e=>change(active,{stage:e.target.value})}>{stages.map(s=><option key={s}>{s}</option>)}</select>
        <select aria-label="AI agent" value={active.profile||''} onChange={e=>change(active,{profile:e.target.value})}><option value="">Default agent</option>{d.profiles?.map(a=><option value={a.id} key={a.id}>{a.name}</option>)}</select>
        <input placeholder="Private notes" value={active.notes} onChange={e=>change(active,{notes:e.target.value})}/><input placeholder="Contact list" value={active.list||''} onChange={e=>change(active,{list:e.target.value})}/>
        <input placeholder="Assign staff member" value={active.owner||''} onChange={e=>change(active,{owner:e.target.value})}/></div>
@@ -569,7 +592,7 @@ export default function App(){
        <h2>Choose numbers <button onClick={()=>go(1)}>Manage numbers</button></h2>
        {[...d.numbers].sort((a,b)=>Number(b.id===scope)-Number(a.id===scope)).map(n=><div key={n.id} className={'line replyNumber '+(n.id===scope?'current':'')}>
         <Avatar n={n}/><div className="grow"><strong>{n.name}</strong>
-        <small>{status[n.id]?.status||'Offline'} · {readyChats(n)} consenting chats · {separate(n)?'Own knowledge':'Shared knowledge'}</small></div>
+        <small>{status[n.id]?.status||'Offline'} · {n.guided?'START welcome':readyChats(n)+' consenting chats'} · {separate(n)?'Own knowledge':'Shared knowledge'}</small></div>
         <button onClick={()=>go(23,n.id)}>Knowledge</button>
         <select aria-label={'Replies for '+n.name} value={n.reviewOnly?'review':n.aiOff?'rules':'ai'} onChange={e=>{
           const v=e.target.value
@@ -580,18 +603,30 @@ export default function App(){
           {!separate(n)&&<option value="rules">Rules only</option>}
           <option value="review">Review only</option>
         </select>
+        {!n.reviewOnly&&!n.aiOff&&<details className="guideOptions"><summary>Guided welcome · {n.guided?'On':'Off'}</summary>
+          <label><input type="checkbox" checked={!!n.guided} disabled={!!autoSince} onChange={e=>changeNumber(n.id,{guided:e.target.checked})}/>Invite customers to reply START</label>
+          <p>{autoSince?'Stop auto-reply to edit this option. ':''}After a new incoming message, greet the customer, ask for START, then collect a missing name and area. SKIP continues without a field. HUMAN pauses replies. STOP opts out.</p>
+          <label>Business name<input maxLength={70} placeholder="Name shown in the greeting" value={n.businessName||''} onChange={e=>changeNumber(n.id,{businessName:e.target.value})}/></label>
+          <label>Brochure PDF<input type="file" disabled={!!autoSince} accept="application/pdf" onChange={async e=>{
+            const f=e.target.files?.[0];e.target.value=''
+            if(!f)return
+            if(f.type!=='application/pdf')return notice('Choose a PDF up to 5 MB.')
+            try{const brochure=await fileData(f);if(brochure)changeNumber(n.id,{brochure})}catch(e){notice(readable(e))}
+          }}/></label>
+          {n.brochure&&<p>{n.brochure.name} · Sent on BROCHURE after START. <button disabled={!!autoSince} onClick={()=>changeNumber(n.id,{brochure:undefined})}>Remove PDF</button></p>}
+        </details>}
        </div>)}
-       <h2>Automatic replies <span className={autoSince?'green':'amber'}>{autoSince?aiAllowed?'AI enabled':'Rules enabled':chatOverride?'Selected chats':'Off'}</span></h2>
-       <p>{live?'Start to answer new direct messages from consenting contacts without reviewing each reply.':'Select Live above to start automatic replies.'} Campaigns need separate approval.</p>
+       <h2>Live auto-reply <span className={autoSince?'green':'amber'}>{autoSince?aiAllowed?'AI enabled':'Rules enabled':chatOverride?'Selected chats':'Off'}</span></h2>
+       <p>{live?'New direct messages on enabled numbers can receive replies without individual review.':'Start Live auto-reply verifies your model and asks to enable real delivery.'} Campaigns need separate approval.</p>
        <div className="accountLinks">
-        <button className="dark" disabled={!live||changing||checking||sending||failed||!!autoSince&&aiAllowed} onClick={()=>replyMode(true,true)}>{changing?'Please wait…':autoSince&&aiAllowed?'AI replies active':'Verify & start AI replies'}</button>
-        <button disabled={!live||changing||sending||(!autoSince&&!chatOverride&&!aiAllowed)} onClick={()=>{generation.current++;allowAI(false);void replyMode(false)}}>Stop & review</button>
+        <button className="dark" disabled={!bridge||changing||checking||sending||failed||!!autoSince&&aiAllowed} onClick={()=>replyMode(true,true)}>{changing?'Please wait…':autoSince&&aiAllowed?'Live auto-reply active':'Start Live auto-reply'}</button>
+        <button disabled={!live||changing||sending||(!autoSince&&!chatOverride&&!aiAllowed)} onClick={()=>{generation.current++;allowAI(false);void replyMode(false)}}>Stop auto-reply</button>
         <button onClick={()=>go(15)}>AI provider</button>
         <button onClick={()=>go(18)}>Outbox ({d.queue.length})</button>
        </div>
        <small>{d.model||'Choose a model'} · {aiStatus.msg}</small>
        <small>{new Date(now).getHours()<d.start||new Date(now).getHours()>=d.end?'Outside sending hours. Check limits below.':'Within sending hours.'} {d.delay>=300?'Reduce delay below 300 seconds.':''}</small>
-       <details><summary>Rules and draft options</summary>
+       <details><summary>Rules and draft options</summary><p>Automatic drafts prepare responses in the Outbox for your review. Live auto-reply sends new eligible replies directly. Stopping auto-reply does not cancel a message already submitted.</p>
         <button disabled={!live||changing||sending||failed||!!autoSince||!d.numbers.some(n=>!separate(n)&&!n.reviewOnly)} onClick={()=>{generation.current++;allowAI(false);void replyMode(true)}}>Start rules only</button>
         <button onClick={()=>go(13)}>Edit shared rules</button>{aiButton}
        </details>

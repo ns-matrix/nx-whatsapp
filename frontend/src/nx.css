@@ -220,3 +220,8 @@ body,#root{margin:0!important;padding:0!important;max-width:none!important;overf
  #nx .accountActions[open]{z-index:7}
  #nx .accountCard:has(.accountActions[open]){margin-bottom:24px}
 }
+#nx .guideOptions{flex:1 0 100%;margin:0;border:none}
+#nx .guideOptions summary{font-size:14px;color:#0753aa;padding:5px 0}
+#nx .guideOptions label{border:0;padding:0;margin:10px 0;flex-wrap:wrap;font-weight:600}
+#nx .guideOptions input:not([type=checkbox]){flex:1 1 200px;font-weight:400}
+#nx .guideOptions p{max-width:74ch;font-size:14px}

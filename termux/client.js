@@ -23,7 +23,7 @@
     listen:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},
     write:s=>{writes=writes.catch(()=>{}).then(()=>rpc('write',s));return writes}
   }
-  for(const name of ['page','backup','backups','restore','proposals','dismiss','health','check','media','groups','live','permit','send','export','graph','mcp','connect','remove','stop','state','models','draft']){
+  for(const name of ['page','backup','backups','restore','proposals','dismiss','health','check','media','groups','mode','live','permit','send','export','graph','mcp','connect','remove','stop','state','models','draft']){
    api[name]=async(...args)=>{
     if(['send','permit','live','backup','restore','remove'].includes(name))await writes
     return rpc(name,...args)

@@ -9,15 +9,27 @@ An independent local project for the existing NX Agent workspace. No RS files, l
 - In **Numbers → ⋮ → Edit details & logo**, choose an NX display name, phone label, internal description, logo, startup preference and AI agent. These local labels do not change WhatsApp. A chat-specific agent overrides the number default.
 - In **AI assistant**, enter the provider URL, key and model. On Windows use **Save encrypted key on PC**, then **Test connection**. A missing key must be supplied by the account owner. A public model list alone does not verify chat access.
 - **Numbers → ⋮ → Knowledge base** opens the selected number. Existing accounts retain shared knowledge. New additional numbers use **Only this number**. This separates websites, notes and default instructions and excludes shared products and keyword flows. Explicitly assigned agents take precedence over default instructions. Switching sources preserves chat history but excludes older messages from new AI prompts and clears pending automatic replies for that number. Import multiple sites by reviewing up to eight pages per read. Matching URLs update in place. Other sites stay. Use public HTTPS pages with readable HTML.
-- Enter **Live** and select **Verify & start AI replies** in Settings. This checks the default model using a short test prompt and enables automatic delivery for new eligible chats in this session. Profile model overrides still need access. Each inbound conversation is identified by both account and chat address. Recent messages from other conversations are excluded. Unrelated campaign or follow-up tasks do not block an AI draft. Matching rules and manual replies take priority.
+- Enter **Live** and select **Start Live auto-reply** in Settings. This checks the default model using a short test prompt and enables automatic delivery for new eligible chats in this session. Profile model overrides still need access. Each inbound conversation is identified by both account and chat address. Recent messages from other conversations are excluded. Unrelated campaign or follow-up tasks do not block an AI draft. Matching rules and manual replies take priority.
 - For removal, return to **Simulation → Numbers → ⋮ → Remove number**. This attempts logout and removes local credentials and affected drafts. Chat history stays. Removing the default sender cancels unassigned numeric drafts and pauses campaigns. If remote logout cannot be confirmed, revoke that session on your phone. Removing the last account creates an empty slot.
 
-## Live replies on Windows and Termux
+## Drafts and Live auto-reply
+
+Drafts prepare a response for you to review in the Outbox. **Start Live auto-reply** checks your model and asks for Live delivery if necessary. Once active, eligible new replies send without individual review. Start it again after each restart. The app must remain running and connected. Sending hours, limits and short processing delays still apply.
+
+### Guided welcome for a linked WhatsApp number
+
+1. Assign the number’s knowledge and test your AI provider. In **Settings → Choose numbers**, select AI for that number. Set other numbers to **Review only** if they should stay manual.
+2. Open **Guided welcome**, enable **Invite customers to reply START**, enter the business name and optionally attach a PDF up to 5 MB. Stop auto-reply before changing the welcome or attachment.
+3. Select **Start Live auto-reply**. Test from another phone by messaging the linked account. The welcome responds to an incoming direct text. It uses a typed START command instead of a native button.
+4. After START, the assistant uses a suitable WhatsApp display name or asks for a name, then asks for the area. SKIP skips a question. The assistant uses the assigned knowledge to introduce services and products. BROCHURE requests the saved PDF after intake. See **Chats → Details** for collected details.
+5. HUMAN pauses automation for staff. STOP opts out. START covers this enquiry for 24 hours and does not grant campaign consent. Existing opt-outs and explicit refusals stay in effect. Guided intake works with linked accounts, not the outbound Cloud API.
+
+## Standard Live replies without guided welcome
 
 1. Open **Chats → Details** for the specific linked chat. Record consent only after the person agrees. Imported phone numbers and linked chat IDs can be separate contacts. An opt-out blocks delivery. For human handover, respond manually or resume rules when appropriate.
-2. In **Settings**, choose Live and set each number to AI, Rules only (shared accounts) or Review only. Click **Verify & start AI replies** to check chat access and enable the session. Review-only numbers require manual sending. Open **Hours, daily limits and default sender** for delivery times.
+2. In **Settings**, choose Live and set each number to AI, Rules only (shared accounts) or Review only. Click **Start Live auto-reply** to check chat access and enable the session. Review-only numbers require manual sending. Open **Hours, daily limits and default sender** for delivery times.
 3. Test with a new message from an opted-in account. Only the latest incoming message within five minutes can trigger one automatic reply. Set a delay below five minutes and check sending hours and daily limits. Older drafts remain available for review. Manual messages, follow-ups, Cloud API sends and campaigns keep their own approval process.
-4. Choose **Stop & review** to revoke automatic chat approvals, including individual permissions. Campaign approvals are separate. Returning to Simulation or restarting resets Live and automatic approvals. A request already sent to WhatsApp can finish.
+4. Choose **Stop auto-reply** to revoke automatic chat approvals, including individual permissions. Campaign approvals are separate. Returning to Simulation or restarting resets Live and automatic approvals. A request already sent to WhatsApp can finish.
 
 ## Version 4.1 · delivery and AI
 

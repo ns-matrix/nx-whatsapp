@@ -56,14 +56,23 @@ async function connect(id){
           media.set(uid,{m,audio:attachment==='voice'})
           if(media.size>40)media.delete(media.keys().next().value)
         }
+        let plan
         if(body&&live){
           const phone=id+'/'+jid
           const db=data()
           const c=db.contacts?.find(x=>x.phone===phone)
-          if(c?.consent&&!c.human&&!(c.pauseUntil>Date.now())&&!db.blocked.includes(jid.replace('@s.whatsapp.net',''))&&!/^(stop|unsubscribe|opt out|cancel subscription|बंद)[.!\s]*$/i.test(body.trim()))permits.remember(phone,uid)
-          else permits.cancel(phone)
+          const n=db.numbers?.find(x=>x.id===id)
+          if(db.messages?.some(x=>x.uid===uid))continue
+          const stop=/^(stop|unsubscribe|opt out|cancel subscription|बंद|human|agent|representative|speak to a manager|talk to an agent)[.!\s]*$/i.test(body.trim())
+          if(!stop&&!c?.human&&!(c?.pauseUntil>Date.now())&&!db.blocked.includes(jid.replace('@s.whatsapp.net',''))){
+            if(permits.guiding()&&n?.guided&&!n.aiOff&&!n.reviewOnly&&c?.consent!==false){
+              plan=require('./guide.cjs')(n,c,body,m.pushName)
+            }
+            if(plan||c?.consent)permits.remember(phone,uid,Date.now(),plan)
+            else permits.cancel(phone)
+          }else permits.cancel(phone)
         }
-        if(body)notify({id,jid,body,name:m.pushName||jid.split('@')[0],uid,attachment})
+        if(body)notify({id,jid,body,name:m.pushName||jid.split('@')[0],uid,attachment,plan})
       }
     })
   }catch(e){if(current()){status('Connection failed: '+e.message);connections.delete(id)}}
@@ -118,10 +127,11 @@ handler('nx:graph',async req=>{
  return api.graph(req)
 })
 handler('nx:mcp',()=>[path.join(__dirname,'mcp.cjs').replace('app.asar'+path.sep,'app.asar.unpacked'+path.sep),path.join(directory,'nx-workspace.sqlite')])
-handler('nx:permit',async ({phone,job,enabled,replies})=>{
+handler('nx:mode',()=>live)
+handler('nx:permit',async ({phone,job,enabled,replies,guided})=>{
  if(replies===true){
    if(enabled===true&&(!live||!data().accepted))throw Error('Enable Live first')
-   permits.replies(enabled===true)
+   permits.replies(enabled===true,guided===true)
    return enabled===true?1:0
  }
  const request=revision
@@ -155,11 +165,12 @@ handler('nx:send',async (taskId,cloud,automatic=false)=>{
    const identity=task.phone.split('/').pop().replace('@s.whatsapp.net','')
    if(db.blocked.includes(identity))throw Error('Contact opted out. Sending is blocked.')
    if(!c)throw Error('Contact missing. Check the recipient in Contacts.')
-   if(!c.consent)throw Error('Consent missing. Open Chats → Details → Record consent only if the contact agreed.')
+   if(!c.consent&&!(automatic&&permits.guidedReply(db,task)))throw Error('Consent missing. Open Chats → Details → Record consent only if the contact agreed.')
    if(task.source!=='Manual'||task.job){
      if(c.human)throw Error('Human handover is active. Reply manually or resume rules in Chats.')
      if(c.pauseUntil>Date.now())throw Error('Automation paused. Choose Resume AI in Chats when ready.')
    }
+   if(task.source==='Guide'&&!automatic)throw Error('Start Live auto-reply and wait for a new incoming message.')
    if(automatic&&(cloud||!permits.check(db,task)))throw Error('Automatic permission expired or draft no longer eligible')
    if(task.job&&db.jobs.find(j=>j.id===task.job)?.paused)throw Error('Campaign paused')
    const [sender,jid]=task.phone.includes('/')?task.phone.split('/'):[db.sender||db.numbers[0].id,task.phone+'@s.whatsapp.net']

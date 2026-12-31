@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('nxDesktop',{
   read:()=>ipcRenderer.sendSync('nx:read'),
   write:s=>ipcRenderer.invoke('nx:write',s),
   groups:id=>ipcRenderer.invoke('nx:groups',id),
+  mode:()=>ipcRenderer.invoke('nx:mode'),
   live:v=>ipcRenderer.invoke('nx:live',v),
   permit:req=>ipcRenderer.invoke('nx:permit',req),
   send:(id,cloud,automatic)=>ipcRenderer.invoke('nx:send',id,cloud,automatic),

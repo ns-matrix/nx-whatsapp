@@ -4,7 +4,7 @@ const folder=fs.mkdtempSync(path.join(os.tmpdir(),'nx-desktop-test-'))
 const handlers={},events={}
 let view,ready,approved=0,external=0
 const fake={app:{requestSingleInstanceLock:()=>true,whenReady:()=>({then:fn=>{ready=fn}}),getPath:()=>folder,on:()=>{}},ipcMain:{handle:(k,f)=>handlers[k]=f,on:(k,f)=>events[k]=f},dialog:{showMessageBox:async()=>({response:approved})},BrowserWindow:class{
- constructor(){view=this.webContents={mainFrame:{},on(){},session:{setPermissionRequestHandler(){}},setWindowOpenHandler(){}}}
+ constructor(){view=this.webContents={mainFrame:{},on(name,fn){events[name]=fn},session:{setPermissionRequestHandler(){}},setWindowOpenHandler(){}}}
  async loadURL(url){view.mainFrame.url=url}
 }}
 const mod=require('node:module'),original=mod._load
@@ -22,6 +22,15 @@ async function run(){
  await assert.rejects(call('send','t',cloud))
  assert.equal(await call('live',true),false)
  approved=1
+ assert.equal(await call('live',true),true)
+ events['did-start-navigation']({isSameDocument:true,isMainFrame:true})
+ assert.equal(await call('mode'),true)
+ events['did-start-navigation']({},'file:///test',true,true)
+ assert.equal(await call('mode'),true)
+ events['did-start-navigation']({isSameDocument:false,isMainFrame:false})
+ assert.equal(await call('mode'),true)
+ events['did-start-navigation']({isSameDocument:false,isMainFrame:true})
+ assert.equal(await call('mode'),false)
  assert.equal(await call('live',true),true)
  approved=0
  assert.equal(await call('send','t',cloud),null)

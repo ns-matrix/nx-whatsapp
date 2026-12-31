@@ -27,7 +27,13 @@ else app.whenReady().then(()=>{
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',e=>e.preventDefault())
   win.webContents.session.setPermissionRequestHandler((w,p,cb)=>cb(false))
-  win.webContents.on('did-start-navigation',runtime.reset)
+  // React history.pushState is same-document navigation. Only a new document ends Live.
+  win.webContents.on('did-start-navigation',(event,url,inPlace,mainFrame)=>{
+    const details=typeof url==='object'&&url?url:event
+    const same=details?.isSameDocument??details?.isInPlace??inPlace
+    const main=details?.isMainFrame??mainFrame
+    if(main!==false&&!same)runtime.reset()
+  })
   win.loadURL(origin).catch(console.error)
 })
 app.on('window-all-closed',()=>app.quit())

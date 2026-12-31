@@ -4,7 +4,9 @@ export type Profile={id:string,name:string,instructions:string,model:string}
 export type Attachment={name:string,type:string,data:string}
 export type WebPage={url:string,text:string}
 export type Knowledge={info:string,agent:string,webPages?:WebPage[],sourceURL?:string}
-export type Account={reviewOnly?:boolean,name:string,id:string,reconnect?:boolean,profile?:string,aiOff?:boolean,logo?:string,label?:string,description?:string,kb?:Knowledge,shared?:boolean,since?:number}
+export type GuideState={sent?:boolean,stage?:string,name?:string,location?:string,started?:number,invited?:number}
+export type Plan={state:GuideState,text?:string,file?:Attachment,ai?:boolean,intro?:boolean}
+export type Account={guided?:boolean,businessName?:string,brochure?:Attachment,reviewOnly?:boolean,name:string,id:string,reconnect?:boolean,profile?:string,aiOff?:boolean,logo?:string,label?:string,description?:string,kb?:Knowledge,shared?:boolean,since?:number}
 export const separate=(n?:Account)=>!!n?.kb&&!n.shared
 export function newAccount(id:string,name:string):Account{return {id,name,kb:{info:'',agent:defaults.agent}}}
 export function accountOf(d:DB,phone:string){
@@ -22,13 +24,13 @@ export function nextStep(flow:Script,step:string|undefined,input:string){
 export function choices(step:Step){
  return [step.text,...step.options.filter(x=>x.key!=='*').map(o=>'• '+o.key)].join('\n')
 }
-export type Contact={pauseUntil?:number,owner?:string,readAt?:number,profile?:string,cursor?:string,name:string,phone:string,notes:string,stage:string,consent?:boolean,human?:boolean,list?:string,created?:number}
-export type Msg={simulation?:boolean,attachment?:string,analysis?:string,phone:string,text:string,time:number,out:boolean,auto?:boolean,uid?:string,live?:boolean,receipt?:number,sender?:string}
+export type Contact={guide?:GuideState,pauseUntil?:number,owner?:string,readAt?:number,profile?:string,cursor?:string,name:string,phone:string,notes:string,stage:string,consent?:boolean,human?:boolean,list?:string,created?:number}
+export type Msg={guided?:boolean,intro?:boolean,simulation?:boolean,attachment?:string,analysis?:string,phone:string,text:string,time:number,out:boolean,auto?:boolean,uid?:string,live?:boolean,receipt?:number,sender?:string}
 export type Job={simulation?:boolean,file?:Attachment,name:string,text:string,when:string,group:string,paused:boolean,id?:string,repeat?:string,photo?:string,queued?:boolean}
 export type Item={id:string,name:string,price:number,photo:string}
 export type Ticket={id:string,kind:string,phone:string,title:string,amount:number,when:string,state:string,time:number}
 export type Card={id:string,channel:string,title:string,body:string,when:string,done:boolean}
-export type Task={simulation?:boolean,ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
+export type Task={guided?:boolean,simulation?:boolean,ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
 export type Flow={word:string,reply:string,stage:string,hand:boolean,on:boolean}
 export type DB=Features & {voiceModel?:string,mcp?:boolean,sender?:string,numbers:Account[],contacts:Contact[],messages:Msg[],jobs:Job[],rules:{word:string,reply:string,on:boolean}[],base:string,model:string,
   accepted:boolean,info:string,agent:string,limit:number,start:number,end:number,delay:number,products:Item[],tickets:Ticket[],cards:Card[],queue:Task[],blocked:string[],flows:Flow[],audit:string[],autoAI:boolean}
@@ -41,16 +43,21 @@ export function makeTask(phone:string,text:string,source:string,due=Date.now(),p
 export function contact(name:string,phone:string):Contact{return {name:name||phone,phone,notes:'',stage:'New',created:Date.now()}}
 export function optOut(d:DB,phone:string):DB{
  const key=identity(phone)
- return {...d,blocked:[...new Set([...d.blocked,key])],queue:d.queue.filter(t=>identity(t.phone)!==key),contacts:d.contacts.map(c=>identity(c.phone)===key?{...c,consent:false,human:true}:c)}
+ return {...d,blocked:[...new Set([...d.blocked,key])],queue:d.queue.filter(t=>identity(t.phone)!==key),contacts:d.contacts.map(c=>identity(c.phone)===key?{...c,consent:false,human:true,guide:undefined}:c)}
 }
-export function receive(d:DB,c:Contact,text:string,uid?:string,attachment?:string):DB{
+export function receive(d:DB,c:Contact,text:string,uid?:string,attachment?:string,plan?:Plan):DB{
  if(uid&&d.messages.some(m=>m.uid===uid))return d
  const phone=c.phone,time=Date.now(),word=text.toLowerCase().trim()
- const next={...d,contacts:d.contacts.some(x=>x.phone===phone)?d.contacts:[...d.contacts,c],messages:[...d.messages,{phone,text,time,out:false,uid,attachment,simulation:!uid}],queue:d.queue.filter(t=>t.phone!==phone||!['Rule','Flow','AI','Price follow-up'].includes(t.source))}
+ const next:DB={...d,contacts:d.contacts.some(x=>x.phone===phone)?d.contacts:[...d.contacts,c],messages:[...d.messages,{phone,text,time,out:false,uid,attachment,simulation:!uid,guided:!!plan?.ai,intro:plan?.intro}],queue:d.queue.filter(t=>t.phone!==phone||!['Guide','Rule','Flow','AI','Price follow-up'].includes(t.source))}
  if(/^(stop|unsubscribe|opt out|cancel subscription|बंद)[.!\s]*$/i.test(word))return optOut(next,phone)
  if(blocked(d,phone)||paused(c))return next
- if(/^(human|representative|agent|speak to a manager|talk to an agent)$/i.test(word)){
+ if(/^(human|representative|agent|speak to a manager|talk to an agent)[.!\s]*$/i.test(word)){
    next.contacts=next.contacts.map(x=>x.phone===phone?{...x,human:true,cursor:undefined}:x)
+   return next
+ }
+ if(uid&&plan){
+   next.contacts=next.contacts.map(x=>x.phone===phone?{...x,name:plan.state.name||x.name,guide:plan.state}:x)
+   if(plan.text)next.queue.push({...makeTask(phone,plan.text,'Guide',time),replyTo:uid,guided:true,file:plan.file})
    return next
  }
  // Dedicated businesses must never send the workspace's shared rules or catalog.
@@ -143,6 +150,9 @@ export function context(d:DB,c:Contact,live=false){
  const query=history.filter(m=>!m.out).slice(-2).map(m=>m.text).join(' ')
  return JSON.stringify({
    instructions:profile(d,c)?.instructions||kb.agent,
+   customer:n?.guided&&c.guide?.started?{name:c.guide.name,area:c.guide.location}:undefined,
+   step:history.at(-1)?.intro?'Introduce relevant services and products briefly, then ask what the customer needs. Do not repeat questions already answered.':'Answer the latest enquiry using the known details.',
+   brochure:n?.brochure&&n.guided?'Offer the brochure by asking the customer to reply BROCHURE. Never claim to have sent it.':undefined,
    business:kb.info,website:websiteFacts(kb.webPages||[],query),
    catalog:isolated?[]:d.products.map(({name,price})=>({name,price})),
    history:history.map(m=>[m.out?'agent':'customer',m.text,m.analysis||''])
