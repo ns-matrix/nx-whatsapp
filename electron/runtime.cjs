@@ -56,8 +56,13 @@ async function connect(id){
           media.set(uid,{m,audio:attachment==='voice'})
           if(media.size>40)media.delete(media.keys().next().value)
         }
-        if(body&&/^(stop|unsubscribe|opt out|cancel subscription|बंद)[.!\s]*$/i.test(body.trim()))permits.cancel(id+'/'+jid)
-        if(body)permits.remember(id+'/'+jid,uid)
+        if(body&&live){
+          const phone=id+'/'+jid
+          const db=data()
+          const c=db.contacts?.find(x=>x.phone===phone)
+          if(c?.consent&&!c.human&&!(c.pauseUntil>Date.now())&&!db.blocked.includes(jid.replace('@s.whatsapp.net',''))&&!/^(stop|unsubscribe|opt out|cancel subscription|बंद)[.!\s]*$/i.test(body.trim()))permits.remember(phone,uid)
+          else permits.cancel(phone)
+        }
         if(body)notify({id,jid,body,name:m.pushName||jid.split('@')[0],uid,attachment})
       }
     })
@@ -93,7 +98,7 @@ handler('nx:live',async enabled=>{
  live=false
  permits.reset()
  if(enabled===true&&data().accepted){
-  const answer=await confirm({type:'warning',message:'Switch to Live mode? Real WhatsApp sends and Meta publishing will be available.',detail:'Only reach people who have agreed. Additional one-hour permissions require separate approval.',buttons:['Stay in Simulation','Enable Live'],defaultId:0,cancelId:0})
+  const answer=await confirm({type:'warning',message:'Switch to Live mode? Real WhatsApp sends and Meta publishing will be available.',detail:'Only reach people who have agreed. Replies start in review mode. Auto-reply can be enabled in Settings.',buttons:['Stay in Simulation','Enable Live'],defaultId:0,cancelId:0})
   if(request===revision)live=answer.response===1
  }
  return live
@@ -113,11 +118,16 @@ handler('nx:graph',async req=>{
  return api.graph(req)
 })
 handler('nx:mcp',()=>[path.join(__dirname,'mcp.cjs').replace('app.asar'+path.sep,'app.asar.unpacked'+path.sep),path.join(directory,'nx-workspace.sqlite')])
-handler('nx:permit',async ({phone,job,enabled})=>{
+handler('nx:permit',async ({phone,job,enabled,replies})=>{
+ if(replies===true){
+   if(enabled===true&&(!live||!data().accepted))throw Error('Enable Live first')
+   permits.replies(enabled===true)
+   return enabled===true?1:0
+ }
  const request=revision
  if(!enabled){
    if(phone)permits.cancel(phone)
-   else permits.reset()
+   else permits.clearCampaigns()
    return 0
  }
  if(!live)throw Error('Enable Live in Settings first')
@@ -141,10 +151,16 @@ handler('nx:send',async (taskId,cloud,automatic=false)=>{
   function verify(){
    const db=data(),task=db.queue?.find(t=>t.id===taskId)
    if(request!==revision||!live||!task||task.simulation||!db.accepted||task.due>Date.now())throw Error('Task unavailable or not due')
-   if(automatic&&(cloud||!permits.check(db,task)))throw Error('Automatic permission expired or draft no longer eligible')
    const c=db.contacts.find(x=>x.phone===task.phone)
    const identity=task.phone.split('/').pop().replace('@s.whatsapp.net','')
-   if(!c?.consent||db.blocked.includes(identity)||(c.human||c.pauseUntil>Date.now())&&(task.source!=='Manual'||task.job))throw Error('Check consent, opt-outs or handover')
+   if(db.blocked.includes(identity))throw Error('Contact opted out. Sending is blocked.')
+   if(!c)throw Error('Contact missing. Check the recipient in Contacts.')
+   if(!c.consent)throw Error('Consent missing. Open Chats → Details → Record consent only if the contact agreed.')
+   if(task.source!=='Manual'||task.job){
+     if(c.human)throw Error('Human handover is active. Reply manually or resume rules in Chats.')
+     if(c.pauseUntil>Date.now())throw Error('Automation paused. Choose Resume AI in Chats when ready.')
+   }
+   if(automatic&&(cloud||!permits.check(db,task)))throw Error('Automatic permission expired or draft no longer eligible')
    if(task.job&&db.jobs.find(j=>j.id===task.job)?.paused)throw Error('Campaign paused')
    const [sender,jid]=task.phone.includes('/')?task.phone.split('/'):[db.sender||db.numbers[0].id,task.phone+'@s.whatsapp.net']
    if(!/^([0-9]+@(s\.whatsapp\.net|lid)|[0-9-]+@g\.us)$/.test(jid))throw Error('Invalid address')

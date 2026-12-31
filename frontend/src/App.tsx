@@ -182,9 +182,9 @@ export default function App(){
     try{
       const enabled=await bridge.live(target)
       modeRef.current=enabled
-      arm(enabled);authorize({});allowAI(false);attempted.current.clear()
+      setAutoSince(0);arm(enabled);authorize({});allowAI(false);attempted.current.clear()
       if(enabled!==live){write({});attach(undefined);edit(emptyJob);index(-1)}
-      notice(enabled?'Live mode enabled. Confirm each send or approve a limited batch.':target?'Live activation cancelled. Simulation remains active.':'Simulation enabled. Prior permissions cleared.')
+      notice(enabled?'Live mode enabled. Choose Auto-reply in Settings or review each reply.':target?'Live activation cancelled. Simulation remains active.':'Simulation enabled. Prior permissions cleared.')
     }catch(e){notice(String(e))}
     finally{transition.current=false;switching(false)}
   }
@@ -198,6 +198,24 @@ export default function App(){
     notice('Simulation recorded locally. No customer message sent.')
   }
   const [cloud,setCloud]=useState({object:'',token:'',version:''})
+  const [autoSince,setAutoSince]=useState(0)
+  async function replyMode(enabled:boolean){
+    if(!bridge||!live||transition.current||sending)return
+    transition.current=true;switching(true)
+    try{
+      const start=Date.now()
+      const on=await bridge.permit({replies:true,enabled})
+      setAutoSince(on?start:0)
+      authorize(old=>Object.fromEntries(Object.entries(old).filter(([id])=>d.jobs.some(j=>j.id===id))))
+      notice(on?'Auto-reply enabled for new eligible chats.':'Replies now wait for review.')
+    }catch(e){notice(String(e))}finally{transition.current=false;switching(false)}
+  }
+  function eligible(t:Task){
+    if(t.job)return permits[t.job]>now&&!d.jobs.find(j=>j.id===t.job)?.paused
+    const m=latest.get(t.phone)
+    return !!t.replyTo&&!!m&&!m.out&&m.uid===t.replyTo&&now-m.time<300000&&
+      (autoSince>0?m.time>=autoSince:permits[t.phone]>now)
+  }
   const [permits,authorize]=useState<Record<string,number>>({})
   const attempted=useRef(new Set<string>()),nextTry=useRef(0)
   async function approve(scope:string,job=false){
@@ -205,7 +223,7 @@ export default function App(){
     const enabled=!(permits[scope]>Date.now())
     try{
      const expires=await bridge.permit(job?{job:scope,enabled}:{phone:scope,enabled})
-     authorize(old=>!enabled&&job?{}:{...old,[scope]:expires})
+     authorize(old=>!enabled&&job?Object.fromEntries(Object.entries(old).filter(([id])=>id.includes('/'))):{...old,[scope]:expires})
     }catch(e){notice(String(e))}
   }
   useEffect(()=>{
@@ -215,12 +233,12 @@ export default function App(){
     if(!live||changing||failed||sending||!d.accepted||nextTry.current>now)return
     const hour=new Date(now).getHours()
     if(hour<d.start||hour>=d.end)return
-    const task=d.queue.find(t=>!t.simulation&&t.due<=now&&!attempted.current.has(t.id)&&permits[t.job||t.phone]>now&&(t.job?!d.jobs.find(j=>j.id===t.job)?.paused:!!t.replyTo)&&d.contacts.some(c=>c.phone===t.phone&&c.consent&&!paused(c))&&!blocked(d,t.phone))
+    const task=d.queue.find(t=>!t.simulation&&t.due<=now&&!attempted.current.has(t.id)&&eligible(t)&&d.contacts.some(c=>c.phone===t.phone&&c.consent&&!paused(c))&&!blocked(d,t.phone))
     if(task){
       attempted.current.add(task.id);nextTry.current=now+Math.max(6,d.pace||0)*1000
       void deliver(task,false,true)
     }
-  },[now,live,sending,failed,d.queue,permits])
+  },[now,live,sending,failed,d.queue,permits,autoSince,changing])
   async function deliver(t:Task,official=false,automatic=false){
     if(!bridge||sending||changing||!live||t.simulation)return
     lock(true)
@@ -229,7 +247,7 @@ export default function App(){
       if(!result)return
       set(old=>({...old,queue:old.queue.filter(x=>x.id!==t.id&&(t.source!=='Manual'||x.phone!==t.phone||!x.replyTo||!!x.simulation===live)),messages:[...old.messages,{phone:t.phone,out:true,text:t.text||t.file?.name||'Attachment',time:Date.now(),live:true,auto:['Rule','AI','Flow'].includes(t.source),...result}]}))
       notice('Accepted by WhatsApp. Receipts update separately.')
-    }catch(e){notice(String(e))}finally{lock(false)}
+    }catch(e){notice(String(e).replace(/^Error: Error invoking remote method 'nx:send': Error: /,''))}finally{lock(false)}
   }
   async function picture(f?:File){
     if(!f)return ''
@@ -257,13 +275,26 @@ export default function App(){
     const msgs=d.messages.filter(m=>match(m.time)),orders=d.tickets.filter(t=>t.kind==='Order'&&match(t.time))
     return [dt.toLocaleDateString('en-GB'),msgs.filter(m=>!m.out&&m.uid).length,msgs.filter(m=>m.live).length,contacts.filter(c=>c.created&&match(c.created)).length,orders.length,orders.filter(t=>t.state==='Delivered').reduce((s,t)=>s+t.amount,0)]
   })
+  const chatOverride=Object.keys(permits).some(k=>k.includes('/')&&permits[k]>now)
+  const aiButton=<button onClick={()=>{if(aiAllowed)return allowAI(false);if(!d.model||!d.base)return notice('Set the model and URL first.');if(confirm('Automatically share recent incoming chats, product prices and business info with '+d.base+' for drafts this session?')){aiStart.current=Date.now();allowAI(true)}}}>{aiAllowed?'Stop automatic drafts':'Enable AI drafts for this session'}</button>
   const reportHead=['Date','Incoming','Sent','Contacts','Orders','Delivered ₹']
+  function reason(t:Task){
+    if(t.simulation)return ''
+    const c=d.contacts.find(x=>x.phone===t.phone)
+    if(blocked(d,t.phone))return 'Opted out · sending blocked'
+    if(!c)return 'Contact missing'
+    if(!c.consent)return 'Consent missing · record only if the contact agreed'
+    if(t.source==='Manual'&&!t.job)return ''
+    if(c.human)return 'Human handover · reply manually or resume rules'
+    if(paused(c))return 'Automation paused · resume AI in Chats'
+    return ''
+  }
   const outbox=(list:Task[])=>list.length?list.slice().sort((a,b)=>a.due-b.due).map(t=><div className="line task" key={t.id}>
     {t.file&&<small>{t.file.name}</small>}{t.photo&&<img src={t.photo} width="60" alt="Attachment"/>}
-    <div className="grow">{live&&!t.simulation&&permits[t.job||t.phone]>now&&(t.job||t.replyTo)&&!attempted.current.has(t.id)&&<b className="amber">Live approval active</b>}<strong>{who(t.phone)} · {t.source}</strong><small>{t.phone} · {t.due>now+60000?new Date(t.due).toLocaleString():t.due>now?Math.ceil((t.due-now)/1000)+'s to review':'Ready for review'}</small><p>{t.text}</p></div>
+    <div className="grow">{live&&!t.simulation&&eligible(t)&&!reason(t)&&!attempted.current.has(t.id)&&<b className="amber">Live approval active</b>}<strong>{who(t.phone)} · {t.source}</strong><small>{t.phone} · {t.due>now+60000?new Date(t.due).toLocaleString():t.due>now?Math.ceil((t.due-now)/1000)+'s to review':'Ready for review'}</small><p>{t.text}</p>{live&&reason(t)&&<small role="status">{reason(t)} {contacts.some(c=>c.phone===t.phone)&&<button onClick={()=>{pick(t.phone);go(4);detail(true)}}>Chat details</button>}</small>}</div>
     <button onClick={()=>cancel(t)}>Cancel</button>
-    {live&&!t.simulation&&cloud.token&&!t.file&&!t.photo&&!t.phone.includes('/')&&<button disabled={!live||failed||sending||t.due>now} onClick={()=>deliver(t,true)}>Review Cloud send</button>}
-    {t.simulation?(live?<span className="amber">Simulation only</span>:<button disabled={changing} onClick={()=>simulate([t])}>Simulate send</button>):!live?<span className="amber">Live draft · paused</span>:t.due>now?<button onClick={()=>patch({queue:d.queue.map(x=>x===t?{...x,due:Date.now()}:x)})}>Review now</button>:<button className="dark" disabled={!live||sending||failed} onClick={()=>deliver(t)}>Review & send</button>}
+    {live&&!t.simulation&&cloud.token&&!t.file&&!t.photo&&!t.phone.includes('/')&&<button disabled={!!reason(t)||!live||failed||sending||t.due>now} onClick={()=>deliver(t,true)}>Review Cloud send</button>}
+    {t.simulation?(live?<span className="amber">Simulation only</span>:<button disabled={changing} onClick={()=>simulate([t])}>Simulate send</button>):!live?<span className="amber">Live draft · paused</span>:t.due>now?<button onClick={()=>patch({queue:d.queue.map(x=>x===t?{...x,due:Date.now()}:x)})}>Review now</button>:<button className="dark" disabled={!!reason(t)||!live||sending||failed} onClick={()=>deliver(t)}>Review & send</button>}
   </div>):<p>Nothing waiting for review.</p>
   const channel=p===2?'Social':p===6?'Comments':p===11?'Status':'Planner'
   const liveMessages=today.filter(m=>m.live)
@@ -341,7 +372,8 @@ export default function App(){
      </section>
      <section className="conversation">{active?<><div className="peer"><b className="initial">{active.name[0]}</b><div className="grow"><strong>{active.name}</strong><small>{selected} · {active.stage} {active.owner?' · '+active.owner:''}</small></div>
        <button className="outline" onClick={()=>{if(!paused(active)&&permits[selected]>now)void approve(selected);change(active,{pauseUntil:paused(active)?0:Date.now()+86400000,human:false,cursor:undefined})}}>{paused(active)?'Resume AI':'Pause AI 24 h'}</button><button onClick={()=>detail(!details)}>{details?'Close':'Details'}</button></div>
-       {live&&selected.includes('/')&&!selected.endsWith('@g.us')&&<div className="tabs"><button disabled={!(permits[selected]>now)&&(!active.consent||paused(active))} onClick={()=>approve(selected)}>{permits[selected]>now?'Stop automatic replies':'Enable automatic replies · 1 hour'}</button></div>}
+       {live&&!!autoSince&&selected.includes('/')&&!selected.endsWith('@g.us')&&<div className="tabs"><button onClick={()=>go(17)}>{blocked(d,selected)?'Opted out':!active.consent?'Auto-reply paused · consent missing':paused(active)?'Auto-reply paused':'Auto-reply on'} · Settings</button></div>}
+       {live&&!autoSince&&selected.includes('/')&&!selected.endsWith('@g.us')&&<div className="tabs"><button disabled={!(permits[selected]>now)&&(!active.consent||paused(active))} onClick={()=>approve(selected)}>{permits[selected]>now?'Stop automatic replies':'Enable automatic replies · 1 hour'}</button></div>}
        {details&&<div className="customer"><div className="fields"><select value={active.stage} onChange={e=>change(active,{stage:e.target.value})}>{stages.map(s=><option key={s}>{s}</option>)}</select>
        <select aria-label="AI agent" value={active.profile||''} onChange={e=>change(active,{profile:e.target.value})}><option value="">Default agent</option>{d.profiles?.map(a=><option value={a.id} key={a.id}>{a.name}</option>)}</select>
        <input placeholder="Private notes" value={active.notes} onChange={e=>change(active,{notes:e.target.value})}/><input placeholder="Contact list" value={active.list||''} onChange={e=>change(active,{list:e.target.value})}/>
@@ -405,6 +437,14 @@ export default function App(){
     <select name="action">{(p===6?['Comments','Facebook reply','Instagram reply']:['Facebook post','Instagram photo','Comments']).map(x=><option key={x}>{x}</option>)}</select>
     <textarea name="text" placeholder="Post or reply text"/><input placeholder="Public HTTPS image URL for Instagram" name="image"/><button className="dark">Review request</button></form></article>}
     {p===17&&<>
+      <article><h2>Live replies <span className={autoSince?'amber':'green'}>{autoSince?'Auto-reply on':chatOverride?'Selected chats':'Review'}</span></h2>
+      <p>{live?'Choose how to handle new direct messages for this session.':'Switch to Live below to enable auto-reply.'} Review clears individual chat approvals. Campaign approvals remain separate.</p>
+      <div className="modePicker" role="group" aria-label="Live replies">
+        <button disabled={!live||changing||sending||(!autoSince&&!chatOverride)} aria-pressed={!autoSince&&!chatOverride} onClick={()=>replyMode(false)}>Review replies</button>
+        <button disabled={!live||changing||sending||failed||!!autoSince} aria-pressed={!!autoSince} onClick={()=>replyMode(true)}>Auto-reply</button>
+      </div>
+      <p>Auto-reply sends matching rules, flows, products and enabled AI drafts without another prompt. Requires recorded consent, an active chat and a new message within five minutes. Sending hours, delay and daily limits apply. Restarting clears approval.</p>
+      <div className="line">{aiButton}<button onClick={()=>go(15)}>AI provider</button><button onClick={()=>go(13)}>Reply rules</button></div></article>
       <section className="pair"><article><h2>Delivery controls <span className={live?'amber':'green'}>{live?'Live':'Simulation'}</span></h2>
       <p>Simulation is the startup default. Simulated drafts cannot be sent live. It blocks WhatsApp sends and Meta publishing. Linked chats, AI requests and manual data exports can still reach external services. Changing mode clears unsaved chat text, attachments and automation approvals. Previously submitted requests may finish.</p>
       <form onSubmit={e=>e.preventDefault()}>{modePicker}<button onClick={()=>go(18)}>Outbox ({d.queue.length})</button></form>
@@ -419,7 +459,7 @@ export default function App(){
     {p===18&&d.mcp&&d.mcpDrafts&&<article><h2>Agent proposals<button onClick={()=>bridge?.proposals().then(suggest)}>Refresh</button></h2>
      {proposals.map(x=><div className="line" key={x.id}><b>{who(x.phone)}</b><span className="grow">{x.body}</span><button onClick={()=>{pick(x.phone);write(old=>({...old,[x.phone]:x.body}));go(4)}}>Edit in chat</button><button onClick={async()=>{await bridge?.dismiss(x.id);suggest(old=>old.filter(y=>y.id!==x.id))}}>Dismiss</button></div>)}</article>}
     {p===18&&!live&&<article><h2>Simulation · {d.messages.filter(m=>m.simulation).length} completed<button disabled={changing||!d.queue.some(t=>t.simulation)} onClick={()=>simulate(d.queue.filter(t=>t.simulation))}>Simulate all test drafts</button></h2><p>Runs locally, including future test drafts. Existing live drafts stay paused. Simulations never count as deliveries.</p></article>}
-    {p===18&&<article><h2>Review queue · {d.queue.length}<button onClick={()=>go(17)}>Delivery settings</button></h2><p>{live?'Confirm the exact recipient and text in the desktop dialog.':'Simulation mode. No messages leave the outbox.'}</p>{live&&d.jobs.filter(j=>j.id&&!j.paused&&d.queue.some(t=>t.job===j.id&&!t.simulation)).map(j=><button key={j.id} onClick={()=>approve(j.id!,true)}>{permits[j.id!]>now?'Revoke all approvals':'Review batch'} · {j.name}</button>)}{outbox(d.queue)}</article>}
+    {p===18&&<article><h2>Review queue · {d.queue.length}<button onClick={()=>go(17)}>Delivery settings</button></h2><p>{live?autoSince?'Auto-reply is on for eligible new messages. Other drafts wait for review.':'Confirm the exact recipient and text in the send dialog.':'Simulation mode. No messages leave the outbox.'}</p>{live&&d.jobs.filter(j=>j.id&&!j.paused&&d.queue.some(t=>t.job===j.id&&!t.simulation)).map(j=><button key={j.id} onClick={()=>approve(j.id!,true)}>{permits[j.id!]>now?'Revoke all approvals':'Review batch'} · {j.name}</button>)}{outbox(d.queue)}</article>}
     {p===17&&<>
       <article><h2>Google Sheets · append export</h2><p>Use a dedicated sheet. Rows append to the first tab and repeated exports create duplicates. The OAuth access token stays in memory.</p>
       <form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const type=String(f.get('data'))
@@ -449,7 +489,7 @@ export default function App(){
     {p===22&&<article><h2>Last 30 days<button onClick={()=>exportRows([reportHead,...reports])}>Export CSV</button></h2><p>Delivered revenue is grouped by order creation date.</p><table><thead><tr>{reportHead.map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{reports.map(r=><tr key={r[0]}>{r.map((x,i)=><td key={i}>{x}</td>)}</tr>)}</tbody></table></article>}
     {(p===23||p===15)&&<article><h2>Business knowledge</h2><form onSubmit={e=>{e.preventDefault();void importSite()}}><input required type="url" placeholder="https://your-business.com" value={site} onChange={e=>website(e.target.value)}/><button disabled={progress}>{progress?'Reading…':'Read website'}</button></form><small>{d.sourceURL}</small><p>Import a saved web page or text file. Check the content before requesting drafts.</p>
     <input type="file" accept=".htm,.html,.txt,.md" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;const raw=await f.text();const template=document.createElement('template');template.innerHTML=raw;template.content.querySelectorAll('script,style,nav,noscript,iframe,svg').forEach(el=>el.remove());const text=/\.html?$/i.test(f.name)?template.content.textContent||'':raw;patch({info:(d.info+'\n'+text.replace(/\s+/g,' ').slice(0,16000)).trim()})}}/><p>Prices, service area, policies and hours used by AI drafts.</p><textarea value={d.info} onChange={e=>patch({info:e.target.value})}/><p>Agent instructions</p><textarea value={d.agent} onChange={e=>patch({agent:e.target.value})}/>
-      <button onClick={()=>{if(aiAllowed)return allowAI(false);if(!d.model||!d.base)return notice('Set the model and URL first.');if(confirm('Automatically share recent incoming chats, product prices and business info with '+d.base+' for drafts this session?')){aiStart.current=Date.now();allowAI(true)}}}>{aiAllowed?'Stop automatic drafts':'Enable AI drafts for this session'}</button><button onClick={()=>go(15)}>Provider settings</button></article>}
+      {aiButton}<button onClick={()=>go(15)}>Provider settings</button></article>}
     {p===24&&<article><h2>Opt-out list</h2><p>Exact identifiers are blocked across linked senders. WhatsApp privacy IDs and phone numbers may differ.</p><form onSubmit={e=>{e.preventDefault();const val=String(new FormData(e.currentTarget).get('num')).trim();if(val)set(optOut(d,val));e.currentTarget.reset()}}><input name="num" required pattern="[0-9]{7,15}" placeholder="Country code + digits only"/><button className="dark">Block</button></form>
     {d.blocked.map(s=><div className="line" key={s}>{s}<button onClick={()=>{if(confirm('Has this contact explicitly opted back in?'))patch({blocked:d.blocked.filter(b=>b!==s)})}}>Remove block</button></div>)}</article>}
     {p===14&&<article><h2>Chatbot flows</h2><p>Drag rows to reorder. First matching flow takes priority over keyword rules. Test below without sending.</p><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);patch({flows:[...d.flows,{word:String(f.get('word')),reply:String(f.get('reply')),stage:String(f.get('stage')),hand:f.has('hand'),on:true}]});e.currentTarget.reset()}}>

@@ -4,6 +4,13 @@
 
 An independent local project for the existing NX Agent workspace. No RS files, license keys or RS activation server are used. This package contains editable source and an update script. It is not a signed Windows installer.
 
+## Live replies on Windows and Termux
+
+1. Open **Chats → Details** for the specific linked chat. Record consent only after the person agrees. Imported phone numbers and linked chat IDs can be separate contacts. An opt-out blocks delivery. For human handover, respond manually or resume rules when appropriate.
+2. In **Settings → Delivery controls**, enter Live. **Review replies** is the default. Select **Auto-reply** for the current session to send matching rules, flows and product replies to consenting direct chats without individual prompts. Configure a keyword in **Reply rules**. For AI replies, configure your provider and enable AI drafts separately after switching to Live.
+3. Test with a new message from an opted-in account. Only the latest incoming message within five minutes can trigger one automatic reply. Set a delay below five minutes and check sending hours and daily limits. Older drafts remain available for review. Manual messages, follow-ups, Cloud API sends and campaigns keep their own approval process.
+4. Choose **Review replies** to revoke automatic chat approvals, including individual permissions. Campaign approvals are separate. Returning to Simulation or restarting resets Live and automatic approvals. A request already sent to WhatsApp can finish.
+
 ## Version 4.1 · delivery and AI
 
 **AI assistant → OpenAI compatible** accepts a custom provider. Enter an HTTPS API root including its version prefix, or a loopback URL such as http://127.0.0.1:11434/v1. Pasting a full /chat/completions URL works too. A bare host defaults to /v1. Keys are optional for local servers, kept in memory only and cleared on endpoint changes. Fetch models queries GET /models. For providers without discovery, enter a model ID directly. Test connection calls POST /chat/completions with a short prompt and no chat data. Provider billing can apply.
