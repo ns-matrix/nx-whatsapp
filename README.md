@@ -148,3 +148,23 @@ Run npm test for the mocked delivery checks. To exercise the phone interface wit
 - Choose Campaigns → Audience → Label · Family. Expand Preview to search, exclude or restore individual recipients before saving. Eligibility is checked when the campaign queues. Label changes do not modify a batch that is already queued.
 - On the Dashboard or in Saved campaigns, expand Manage remaining to remove someone from this campaign and its future runs. Their contact and messages stay intact. Archive in Contacts instead to hide a contact and drop their pending campaign drafts across both modes. Restoring does not recreate those drafts. Archiving leaves ordinary chat automation unchanged. Use STOP or handover controls separately.
 - The percentage is accepted sends (or simulations) divided by completed plus remaining drafts. Removed recipients are separate. Failures stay in the remaining count until resolved or cancelled. Delivery and read counts depend on WhatsApp receipts. Repeating campaigns accumulate across runs. Legacy campaigns start tracking from the remaining queue because older messages lack a campaign ID. Copy as draft creates a new unscheduled campaign without resetting the old one.
+
+### Android test app
+
+Download NX-Agent-Android from the successful Android test APK run in GitHub Actions. Extract NX-Agent.apk and install on Android 8+ with an updated Android System WebView. Each CI build uses a new test signing key. Installing a different build may require uninstalling the previous test app and losing its local simulation data. Use test records only.
+
+The app starts in a separate offline simulation. For the connected workspace, run these commands inside your existing Termux checkout.
+
+```sh
+cd ~/nx-whatsapp
+git fetch origin
+git switch feature/mobile-product-media
+git pull --ff-only origin feature/mobile-product-media
+bash termux/start.sh
+```
+
+Tap Connect Termux in NX Agent and paste the complete private local URL printed by the server. Keep that link secret. Use only one tab or app at a time. Keep Termux running and NX open. Switching workspaces does not transfer local simulation data or sync with the PC. Stop Live before leaving. Background operation is not guaranteed.
+
+### Campaign audiences
+
+Choose All eligible contacts, Selected contacts, By label, a pipeline stage or an imported list. Select matching adds all current search results. Selecting multiple labels includes anyone matching at least one. Check Preview before scheduling. Exclude affects only this campaign. Delete campaign cancels its pending messages and repeats. Contacts → Delete removes the directory record and queued drafts in both modes, retaining history and opt-outs. Archive is reversible.

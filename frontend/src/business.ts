@@ -104,6 +104,7 @@ export function receive(d:DB,c:Contact,text:string,uid?:string,attachment?:strin
 }
 export function trackExisting(d:DB):DB{
  return {...d,jobs:d.jobs.map(j=>{
+   if(!j.id)j={...j,id:id()}
    const count=d.queue.filter(t=>t.job&&t.job===j.id).length
    return j.planned===undefined&&(count||j.queued)?{...j,planned:count,legacy:true}:j
  })}

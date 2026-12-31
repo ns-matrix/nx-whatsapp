@@ -8,7 +8,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp"/{classes,dex,assets} release
 npm install --prefix "$tmp" --no-audit --no-fund esbuild@0.25.12 react@19.1.0 react-dom@19.1.0 lucide-react@0.468.0
-NODE_PATH="$tmp/node_modules" node termux/build.cjs
+NX_BUILD_MODULES="$tmp/node_modules" NODE_PATH="$tmp/node_modules" node termux/build.cjs
 cp termux/public/{app.css,app.js,mobile.css} "$tmp/assets/"
 sed 's@/client.js@/app.js@' termux/public/index.html > "$tmp/assets/index.html"
 aapt2 compile --dir android/res -o "$tmp/res.zip"

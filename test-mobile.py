@@ -115,6 +115,9 @@ with sync_playwright() as pw:
         page.get_by_label('Archive Maya Patel').click()
         page.get_by_text('Archived (1)').click()
         page.get_by_label('Restore Maya Patel').click()
+        page.get_by_text('Active contacts',exact=True).click()
+        page.get_by_label('Delete Maya Patel').click()
+        assert page.locator('.directory .line').count()==1
         navigate('Chats')
         check('Chats')
         page.locator('.threadLink').first.click()
