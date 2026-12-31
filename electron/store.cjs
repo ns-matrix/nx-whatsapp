@@ -3,12 +3,29 @@ module.exports=function(file){
  const db=new DatabaseSync(file)
  db.exec("CREATE TABLE IF NOT EXISTS workspace(id INTEGER PRIMARY KEY, content TEXT);CREATE TABLE IF NOT EXISTS dispatch(id TEXT PRIMARY KEY, time INTEGER, state TEXT, sender TEXT);")
  db.exec("CREATE TABLE IF NOT EXISTS snapshots(id INTEGER PRIMARY KEY,created INTEGER,content TEXT);CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY,phone TEXT,body TEXT,created INTEGER)")
+ // Keep only WhatsApp download descriptors, outside CRM exports and snapshots.
+ db.exec('CREATE TABLE IF NOT EXISTS media_refs(uid TEXT PRIMARY KEY, sender TEXT, created INTEGER, body BLOB)')
+ const prune=()=>db.prepare('DELETE FROM media_refs WHERE created<? OR uid NOT IN (SELECT uid FROM media_refs ORDER BY created DESC,rowid DESC LIMIT 500)').run(Date.now()-7*86400000)
+ prune()
  const read=()=>db.prepare('SELECT content FROM workspace WHERE id=1').get()?.content
- return {read,close(){db.close()},health(){
+ return {read,
+ rememberMedia(uid,sender,item){
+  const bytes=require('node:v8').serialize(item)
+  if(bytes.length>262144)return
+  db.prepare('INSERT OR REPLACE INTO media_refs VALUES(?,?,?,?)').run(uid,sender,Date.now(),bytes)
+  prune()
+ },
+ media(uid){
+  prune()
+  const row=db.prepare('SELECT body FROM media_refs WHERE uid=?').get(uid)
+  return row&&require('node:v8').deserialize(row.body)
+ },
+ clearMedia(sender){db.prepare('DELETE FROM media_refs WHERE sender=?').run(sender)},
+ close(){db.close()},health(){
   const day=new Date();day.setHours(0,0,0,0)
   const rows=db.prepare("SELECT sender,count(*) attempts,sum(state='sent') sent,sum(state!='sent') failed FROM dispatch WHERE time>=? GROUP BY sender").all(+day)
   return Object.fromEntries(rows.map(row=>[row.sender,row]))
- },write(data){JSON.parse(data);db.prepare('INSERT OR REPLACE INTO workspace VALUES(1,?)').run(data)},
+ },write(data){const parsed=JSON.parse(data);db.prepare('INSERT OR REPLACE INTO workspace VALUES(1,?)').run(data);return parsed},
  backups(){return db.prepare('SELECT id,created,length(content) bytes FROM snapshots ORDER BY id DESC').all()},
  backup(){
   const current=read()

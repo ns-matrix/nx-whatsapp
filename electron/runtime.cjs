@@ -1,10 +1,11 @@
-const {catalog,matchProduct,productReply}=require('./catalog.mjs')
+const {catalog,productReply}=require('./catalog.mjs')
 const path=require('node:path')
 module.exports=function runtime({directory,notify,confirm,loadWA=()=>import('baileys'),load=require}){
 const store=require('./store.cjs')(path.join(directory,'nx-workspace.sqlite'))
 const handlers=new Map()
 function handler(name,fn){handlers.set(name,fn)}
-const media=new Map()
+const seen=new Set()
+const pending=new Map()
 const permits=require('./permissions.cjs')()
 const connections=new Map(),removing=new Set()
 function stop(id){
@@ -50,32 +51,46 @@ async function connect(id){
       for(const m of messages){
         const jid=m.key.remoteJid||''
         if(m.key.fromMe||!/@(s.whatsapp.net|lid)$/.test(jid)||!m.key.id)continue
-        const body=m.message?.conversation||m.message?.extendedTextMessage?.text||m.message?.imageMessage?.caption||(m.message?.audioMessage?'[Voice message]':m.message?.imageMessage?'[Image]':'')
+        const body=m.message?.buttonsResponseMessage?.selectedButtonId||m.message?.listResponseMessage?.singleSelectReply?.selectedRowId||m.message?.templateButtonReplyMessage?.selectedId||m.message?.conversation||m.message?.extendedTextMessage?.text||m.message?.imageMessage?.caption||(m.message?.audioMessage?'[Voice message]':m.message?.imageMessage?'[Image]':'')
         const uid=id+':'+jid+':'+m.key.id
         const attachment=m.message?.audioMessage?'voice':m.message?.imageMessage?'photo':undefined
+        if(!body||seen.has(uid))continue
+        seen.add(uid)
+        if(seen.size>2000)seen.delete(seen.values().next().value)
         if(attachment){
-          media.set(uid,{m,audio:attachment==='voice'})
-          if(media.size>40)media.delete(media.keys().next().value)
+          const field=attachment==='voice'?'audioMessage':'imageMessage'
+          const info={...m.message[field]}
+          delete info.jpegThumbnail
+          delete info.contextInfo
+          delete info.caption
+          store.rememberMedia(uid,id,{m:{key:m.key,message:{[field]:info}},audio:attachment==='voice'})
         }
         let plan
         if(body&&live){
           const phone=id+'/'+jid
           const db=data()
-          const c=db.contacts?.find(x=>x.phone===phone)
+          const saved=db.contacts?.find(x=>x.phone===phone)
+          const c=pending.get(phone)||saved
           const n=db.numbers?.find(x=>x.id===id)
           if(db.messages?.some(x=>x.uid===uid))continue
-          const stop=/^(stop|unsubscribe|opt out|cancel subscription|बंद|human|agent|representative|speak to a manager|talk to an agent)[.!\s]*$/i.test(body.trim())
-          if(!stop&&!c?.human&&!(c?.pauseUntil>Date.now())&&!db.blocked.includes(jid.replace('@s.whatsapp.net',''))){
+          const stop=/^(?:(?:please )?(?:stop(?: messages| messaging me| sending messages| updates)?|unsubscribe|opt out|cancel subscription|बंद)(?: please)?|human|agent|representative|speak to a manager|talk to an agent)[.!\s]*$/i.test(body.trim())
+          const bot=/your request to stop receiving|reply start (?:if|to)|i[’']m the ai assistant for|automated (?:message|response)|do not reply to this message/i.test(body)
+          if(!stop&&!bot&&!c?.human&&!(c?.pauseUntil>Date.now())&&!db.blocked.includes(jid.replace('@s.whatsapp.net',''))){
             if(permits.guiding()&&n?.guided&&!n.aiOff&&!n.reviewOnly&&c?.consent!==false){
-              plan=require('./guide.cjs')(n,c,body,m.pushName)
-              if(plan.ai&&!plan.intro){
-                const item=matchProduct(catalog(db.products||[],n),body)
-                if(item)plan={state:plan.state,...productReply(item),productId:item.id}
+              plan=require('./guide.cjs')(n,c,body,m.pushName,Date.now(),catalog(db.products||[],n))
+              if(!plan.text&&!plan.ai){
+                notify({id,jid,body,name:m.pushName||jid.split('@')[0],uid,attachment,plan:{...plan,quiet:true}})
+                continue
               }
+              pending.set(phone,{...c,uid,guide:plan.state})
             }
             if(plan||c?.consent)permits.remember(phone,uid,Date.now(),plan)
             else permits.cancel(phone)
-          }else permits.cancel(phone)
+           }else {
+            permits.cancel(phone)
+            if(stop)pending.set(phone,{...c,uid,human:true})
+            if(bot&&!stop)plan={state:c?.guide||{},silent:true}
+          }
         }
         if(body)notify({id,jid,body,name:m.pushName||jid.split('@')[0],uid,attachment,plan})
       }
@@ -100,7 +115,10 @@ handler('nx:restore',async id=>{
 handler('nx:proposals',()=>data().mcp&&data().mcpDrafts?store.proposals():[])
 handler('nx:dismiss',id=>store.dismiss(id))
 handler('nx:health',()=>store.health())
-handler('nx:write',s=>{if(!restoring)store.write(s)})
+handler('nx:write',s=>{if(!restoring){
+ const db=store.write(s)
+ if(pending.size)for(const m of db.messages||[])if(m.uid&&pending.get(m.phone)?.uid===m.uid)pending.delete(m.phone)
+}})
 handler('nx:groups',async id=>{
  const device=connections.get(id)?.socket
  if(!device)throw Error('Connect a number first')
@@ -205,7 +223,9 @@ handler('nx:send',async (taskId,cloud,automatic=false)=>{
    const res=cloud?await api.cloud(cloud,task.phone,task.text):await checked.conn.socket.sendMessage(jid,payload)
    if(!res?.key?.id)throw Error('No acknowledgement')
    store.finish(taskId,'sent')
-   return {sender:cloud?'Cloud':sender,uid:sender+':'+res.key.id}
+   const uid=sender+':'+res.key.id
+   const follow=automatic&&task.guided?permits.schedule(checked.db,task,uid):undefined
+   return {sender:cloud?'Cloud':sender,uid,...(follow?{follow}:{})}
   }catch(err){store.finish(taskId,'uncertain');throw Error('Unconfirmed delivery. Check your phone before creating another draft. '+err.message)}
  }finally{sending=false}
 })
@@ -217,13 +237,18 @@ handler('nx:check',async ({sender,phone})=>{
  return !!result?.[0]?.exists
 })
 handler('nx:media',async ({uid,base,model,key})=>{
- const item=media.get(uid)
- if(!item)throw Error('Media is available for the last 40 attachments of this session only.')
+ const item=store.media(uid)
+ if(!item)return null
+ if(!model?.trim())throw Error(item.audio?'Set a voice transcription model in AI assistant first.':'Select a vision model in AI assistant first.')
  const url=provider.endpoint(base,item.audio?'audio/transcriptions':'chat/completions')
  const result=await confirm({message:'Share this attachment with '+url.host+'?',detail:'Only continue with permission to process this customer’s media.',buttons:['Cancel','Analyze'],defaultId:0,cancelId:0})
  if(!result.response)return ''
  const wa=await loadWA()
- const stream=await wa.downloadMediaMessage(item.m,'stream',{})
+ let stream
+ const socket=connections.get(uid.split(':')[0])?.socket
+ try{
+   stream=await wa.downloadMediaMessage(item.m,'stream',{},socket?.updateMediaMessage?{reuploadRequest:socket.updateMediaMessage.bind(socket),logger:load('pino')({level:'silent'})}:undefined)
+ }catch{throw Error('WhatsApp could not download this attachment. Reconnect the number or ask the sender to resend it.')}
  const parts=[]
  let size=0
  for await(const chunk of stream){size+=chunk.length;if(size>8388608)throw Error('Attachment exceeds 8 MB');parts.push(chunk)}
@@ -261,7 +286,8 @@ handler('nx:remove',async id=>{
    stop(id)
    await c?.opening?.catch(()=>{})
    await c?.saved
-   for(const uid of media.keys())if(uid.startsWith(id+':'))media.delete(uid)
+   store.clearMedia(id)
+   for(const phone of pending.keys())if(phone.startsWith(id+'/'))pending.delete(phone)
    await require('node:fs/promises').rm(path.join(directory,'nx-sessions',id),{force:true,recursive:true,maxRetries:5})
    return {loggedOut}
  }finally{removing.delete(id)}
@@ -270,5 +296,5 @@ handler('nx:state',()=>[...connections.values()].map(c=>c.info))
 const provider=require('./provider.cjs')
 handler('nx:models',provider.models)
 handler('nx:draft',provider.draft)
-return {handlers,close(){for(const id of connections.keys())stop(id);store.close()},reset(){revision++;live=false;permits.reset()}}
+return {handlers,close(){for(const id of connections.keys())stop(id);store.close()},reset(){pending.clear();revision++;live=false;permits.reset()}}
 }
