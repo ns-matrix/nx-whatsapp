@@ -84,7 +84,14 @@ with sync_playwright() as pw:
         page.get_by_role('button',name='Add label',exact=True).click()
         assert page.locator('.directory .tag').count()==2
         navigate('Campaigns')
-        page.get_by_label('Audience',exact=True).select_option(label='Label · Family')
+        choice=page.get_by_label('Audience',exact=True)
+        choice.select_option('Selected')
+        page.locator('.pickAudience input[type=checkbox]').first.check()
+        page.get_by_text('1 recipient',exact=True).wait_for()
+        check('Manual audience')
+        choice.select_option('Labels')
+        page.get_by_text('0 recipients',exact=True).wait_for()
+        page.locator('.pickAudience').get_by_label('Family').check()
         page.get_by_placeholder('Campaign name').fill('Family wishes')
         page.locator('form textarea').first.fill('Happy New Year, {name}!')
         page.get_by_role('button',name='Exclude',exact=True).first.click()
@@ -102,6 +109,8 @@ with sync_playwright() as pw:
         navigate('Campaigns')
         page.get_by_text('1 simulated · 0 left').wait_for()
         assert page.locator('progress').evaluate('bar=>bar.position')==1
+        page.get_by_text('Delete campaign',exact=True).click()
+        assert page.locator('.campaignRow').count()==0
         navigate('Contacts')
         page.get_by_label('Archive Maya Patel').click()
         page.get_by_text('Archived (1)').click()

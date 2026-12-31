@@ -27,7 +27,7 @@ export function choices(step:Step){
 }
 export type Contact={archived?:boolean,tags?:string[],followAt?:number,guide?:GuideState,pauseUntil?:number,owner?:string,readAt?:number,profile?:string,cursor?:string,name:string,phone:string,notes:string,stage:string,consent?:boolean,human?:boolean,list?:string,created?:number}
 export type Msg={campaignId?:string,interested?:boolean,quiet?:boolean,silent?:boolean,guided?:boolean,intro?:boolean,simulation?:boolean,attachment?:string,analysis?:string,phone:string,text:string,time:number,out:boolean,auto?:boolean,uid?:string,live?:boolean,receipt?:number,sender?:string}
-export type Job={planned?:number,legacy?:boolean,excluded?:string[],simulation?:boolean,file?:Attachment,name:string,text:string,when:string,group:string,paused:boolean,id?:string,repeat?:string,photo?:string,queued?:boolean}
+export type Job={selected?:string[],targetTags?:string[],planned?:number,legacy?:boolean,excluded?:string[],simulation?:boolean,file?:Attachment,name:string,text:string,when:string,group:string,paused:boolean,id?:string,repeat?:string,photo?:string,queued?:boolean}
 export type Item={account?:string,file?:Attachment,id:string,name:string,price:number,photo:string}
 export type Ticket={id:string,kind:string,phone:string,title:string,amount:number,when:string,state:string,time:number}
 export type Card={id:string,channel:string,title:string,body:string,when:string,done:boolean}
@@ -127,12 +127,22 @@ export function archiveContacts(d:DB,phones:string[],archived:boolean):DB{
  return {...d,contacts:d.contacts.map(c=>selected.has(c.phone)?{...c,archived}:c),
   queue:archived?d.queue.filter(t=>!t.job||!selected.has(t.phone)):d.queue}
 }
+export function deleteCampaign(d:DB,id:string):DB{
+ if(!id)return d
+ return {...d,jobs:d.jobs.filter(j=>j.id!==id),queue:d.queue.filter(t=>t.job!==id)}
+}
+export function deleteContacts(d:DB,phones:string[]):DB{
+ const gone=new Set(phones)
+ return {...d,contacts:d.contacts.filter(c=>!gone.has(c.phone)),queue:d.queue.filter(t=>!gone.has(t.phone)),
+  jobs:d.jobs.map(j=>j.selected?{...j,selected:j.selected.filter(p=>!gone.has(p))}:j)}
+}
 export function audience(d:DB,j:Job){
+ const picked=new Set(j.selected),tags=new Set(j.targetTags)
  const excluded=new Set(j.excluded)
  const seen=new Set<string>()
  return d.contacts.filter(c=>{
   const key=identity(c.phone)
-  if(c.archived||!c.consent||blocked(d,c.phone)||paused(c)||seen.has(key)||excluded.has(key)||!(j.group==='All'||j.group===c.stage||j.group==='List · '+c.list||c.tags?.some(tag=>j.group==='Label · '+tag)))return false
+  if(c.archived||!c.consent||blocked(d,c.phone)||paused(c)||seen.has(key)||excluded.has(key)||!(j.group==='Selected'?picked.has(c.phone):j.group==='Labels'?c.tags?.some(tag=>tags.has(tag)):j.group==='All'||j.group===c.stage||j.group==='List · '+c.list||c.tags?.some(tag=>j.group==='Label · '+tag)))return false
   seen.add(key);return true
  })
 }

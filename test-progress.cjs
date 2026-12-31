@@ -1,12 +1,20 @@
 const assert=require('node:assert/strict')
 async function run(){
- const {defaults,schedule,simulateTasks,scopeDrafts,progress,trackExisting,archiveContacts,excludeRecipients,receive,audience}=await import('./frontend/src/business.ts')
+ const {deleteCampaign,deleteContacts,defaults,schedule,simulateTasks,scopeDrafts,progress,trackExisting,archiveContacts,excludeRecipients,receive,audience}=await import('./frontend/src/business.ts')
  const j={id:'sale',group:'Label · Family',when:'2026-01-01T10:00',name:'Happy New Year',text:'Hi {name}',repeat:'Daily',simulation:true}
  const contacts=['A','B','C','D','E'].map((name,i)=>({name,phone:'91910000000'+i,consent:i!==4,tags:i===3?[]:['Family','Friends']}))
  const base={...defaults,contacts,jobs:[j],rules:[],messages:[],numbers:[]}
  assert.equal(audience(base,j).length,3)
+ assert.equal(audience(base,{...j,group:'Labels',targetTags:['Family','Friends']}).length,3)
+ assert.equal(audience(base,{...j,group:'Selected'}).length,0)
+ assert.deepEqual(audience(base,{...j,group:'Selected',selected:[contacts[1].phone,contacts[4].phone]}),[contacts[1]])
  const now=Date.parse(j.when)
  let db=scopeDrafts(base,schedule(base,now,false),false)
+ assert.equal(deleteCampaign(db,j.id).queue.length,0)
+ assert.equal(deleteCampaign(db,j.id).jobs.length,0)
+ const reduced=deleteContacts(db,[contacts[0].phone])
+ assert.equal(reduced.contacts.length,4)
+ assert.equal(reduced.queue.length,2)
  const counts=()=>{const {done,left,removed,percent}=progress(db,db.jobs[0]);return [done,left,removed,percent]}
  assert.deepEqual(counts(),[0,3,0,0])
  db=simulateTasks(db,[db.queue[0].id])

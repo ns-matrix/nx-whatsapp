@@ -1,4 +1,5 @@
-import {CampaignRow,Directory,Preview,labels} from './CampaignTools'
+import {deleteCampaign} from './business'
+import {CampaignRow,Directory,Preview,AudiencePicker} from './CampaignTools'
 import {Catalog} from './Catalog'
 import {catalog,productReply} from '../../electron/catalog.mjs'
 import {Actions,Avatar,Editor,Sources} from './Accounts'
@@ -505,7 +506,11 @@ export default function App(){
     }
     return ()=>timers.forEach(clearTimeout)
   },[aiAllowed,d.messages,d.model,d.base,d.contacts,d.queue,key,live,savedKey,d.numbers])
-  const jobs=d.jobs.length?d.jobs.map((j,i)=><CampaignRow key={j.id||i} j={j} d={d} locked={sending||changing} update={set} outbox={()=>go(18)} edit={()=>{
+  const jobs=d.jobs.length?d.jobs.map((j,i)=><CampaignRow key={j.id||i} j={j} d={d} locked={sending||changing} update={set} outbox={()=>go(18)} erase={()=>{
+    set(old=>deleteCampaign(old,j.id!))
+    if(idx===i){index(-1);edit(emptyJob)}else if(idx>i)index(idx-1)
+    notice('Campaign removed. Sent history kept.')
+  }} edit={()=>{
     if(j.planned===undefined)campaign(i)
     else{
       edit({...j,planned:undefined,id:undefined,legacy:false,queued:false,paused:false,when:'',repeat:'Once',name:j.name+' (copy)'})
@@ -602,12 +607,16 @@ export default function App(){
     <input type="number" min="0" max="720" value={d.followHours||0} onChange={e=>patch({followHours:Math.max(0,Math.min(720,+e.target.value))})}/><textarea value={d.followText||''} aria-label="Follow-up message" placeholder="Would you like help choosing an option?" onChange={e=>patch({followText:e.target.value})}/></article>}
     {p===14&&<Studio d={d} patch={patch}/>}
     {p===9&&<><article><h2>{idx<0?'New campaign':'Edit campaign'}</h2><form onSubmit={e=>{e.preventDefault();if(idx>=0&&live===!!job.simulation&&!confirm('Save a separate campaign for this mode? The original campaign will remain unchanged.'))return;if(idx>=0&&d.jobs[idx]?.planned!==undefined)return notice('This campaign has already queued. Use Copy as draft to start another.')
+    if(idx>=0&&d.jobs[idx]?.id!==job.id)return notice('Reopen the campaign before saving.')
+    if(job.group==='Selected'&&!job.selected?.length||job.group==='Labels'&&!job.targetTags?.length)return notice('Choose at least one contact or label.')
     const copy=idx>=0&&live===!!job.simulation;const saved={...job,simulation:!live,id:copy?id():job.id||id(),queued:false};patch({jobs:idx<0||copy?[...d.jobs,saved]:d.jobs.map((x,i)=>i===idx?saved:x),queue:d.queue.filter(t=>t.job!==saved.id)});campaign();notice('Saved. Set a date to queue for review automatically.')}}>
     <input required placeholder="Campaign name" value={job.name} onChange={e=>edit({...job,name:e.target.value})}/>
-    <select aria-label="Audience" value={job.group} onChange={e=>edit({...job,group:e.target.value,excluded:[]})}>{[...new Set(['All',...stages,...contacts.filter(c=>c.list).map(c=>'List · '+c.list),...labels(d).map(t=>'Label · '+t),job.group])].map(s=><option key={s}>{s}</option>)}</select>
+    <AudiencePicker d={d} j={job} edit={edit} stages={stages}/>
+    <strong className="fullLine">Schedule for review</strong>
+    <small className="fullLine">Leave the date blank to save a draft. At the selected time, NX queues messages for Outbox review while open. Repeats use the latest eligible audience.</small>
     <input aria-label="Optional review date" type="datetime-local" value={job.when} onChange={e=>edit({...job,when:e.target.value})}/>
-    <textarea required placeholder="Hi {name}, …" value={job.text} onChange={e=>edit({...job,text:e.target.value})}/>
-    <select value={job.repeat||'Once'} onChange={e=>edit({...job,repeat:e.target.value})}><option>Once</option><option>Daily</option><option>Weekly</option></select>
+    <textarea aria-label="Campaign message" required placeholder="Hi {name}, …" value={job.text} onChange={e=>edit({...job,text:e.target.value})}/>
+    <select aria-label="Repeat campaign" value={job.repeat||'Once'} onChange={e=>edit({...job,repeat:e.target.value})}><option>Once</option><option>Daily</option><option>Weekly</option></select>
     <input type="file" accept=".jpg,.jpeg,.webp,.png,.mp4,.txt,.pdf" onChange={async e=>{const file=await fileData(e.target.files?.[0]);edit(old=>({...old,file,photo:undefined}))}}/>
     {(job.file||job.photo)&&<button type="button" onClick={()=>edit({...job,file:undefined,photo:undefined})}>Remove {job.file?.name||'photo'}</button>}
     <button type="button" onClick={()=>{const dt=new Date();edit({...job,when:new Date(+dt-dt.getTimezoneOffset()*60000).toISOString().slice(0,16)})}}>Set time to now</button>

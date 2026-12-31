@@ -298,3 +298,11 @@ body,#root{margin:0!important;padding:0!important;max-width:none!important;overf
 #nx :is(.directory,.recipientList) .grow{flex:1 1 9rem;overflow-wrap:anywhere}
 #nx .directory .line label{padding:0 8px;margin:0}
 #nx .campaignRow .tools{margin-bottom:0}
+
+#nx .fullLine{flex:1 1 100%;min-width:0}
+#nx .pickAudience{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;padding-block:.75rem}
+#nx .pickAudience label{min-height:44px;overflow-wrap:anywhere;cursor:pointer}
+#nx .pickAudience input[type=checkbox]{min-width:1.1rem;width:1.1rem;flex:none}
+#nx .pickAudience select{max-width:100%}
+#nx button.erase{color:#a51e23;background:#fff1f1}
+#nx button.erase:hover:enabled{color:white;background:#9b191f}

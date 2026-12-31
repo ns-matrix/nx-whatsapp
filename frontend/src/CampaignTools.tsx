@@ -1,6 +1,6 @@
 import {useState} from 'react'
-import {Archive,RotateCcw,Tag,UserMinus,X} from 'lucide-react'
-import {archiveContacts,audience,excludeRecipients,identity,personalize,progress,type Contact,type DB,type Job} from './business'
+import {Trash2,Archive,RotateCcw,Tag,UserMinus,X} from 'lucide-react'
+import {deleteContacts,archiveContacts,audience,excludeRecipients,identity,personalize,progress,type Contact,type DB,type Job} from './business'
 
 type Common={d:DB,locked:boolean,update:(fn:(old:DB)=>DB)=>void}
 export const labels=(d:DB)=>[...new Set(d.contacts.flatMap(c=>c.tags||[]))].sort()
@@ -27,7 +27,12 @@ export function Directory({d,locked,update,open,check}:{open:(c:Contact)=>void,c
    if(!archived&&!confirm('Archive '+phones.length+' contact(s) and cancel their queued campaign messages in both modes? Chat history stays. Restoring does not requeue messages.'))return
    update(old=>archiveContacts(old,phones,!archived));pick([])
  }
+ function erase(phones:string[]){
+  if(!confirm('Permanently delete '+phones.length+' contact(s) and their queued drafts in both modes? Chat history, orders and opt-outs stay. This cannot be undone.'))return
+  update(old=>deleteContacts(old,phones));pick([])
+ }
  return <section className="directory">
+  <p>Select contacts to add a label like Family. Archive hides contacts until restored. Delete removes them from this directory permanently.</p>
   <div className="contactFilters">
    <input type="search" aria-label="Search contacts" placeholder="Search name, phone or label" value={q} onChange={e=>{search(e.target.value);pick([])}}/>
    <select aria-label="Filter by label" value={filter} onChange={e=>{select(e.target.value);pick([])}}><option value="">All labels</option>{names.map(t=><option key={t}>{t}</option>)}</select>
@@ -43,6 +48,7 @@ export function Directory({d,locked,update,open,check}:{open:(c:Contact)=>void,c
    <button className="dark" disabled={!tag.trim()} onClick={()=>label(tag)}><Tag size={16}/>Add label</button>
    {names.some(n=>n.toLowerCase()===tag.trim().toLowerCase())&&<button onClick={()=>label(tag,true)}>Remove label</button>}</>}
    <button disabled={locked} onClick={()=>archive(picked)}>{archived?'Restore selected':'Archive selected'}</button>
+   <button className="erase" disabled={locked} onClick={()=>erase(picked)}><Trash2 size={16}/>Delete selected ({picked.length})</button>
   </div>}
   {!visible.length&&<p>No matching contacts.</p>}
   {visible.map(c=><div className="line" key={c.phone}>
@@ -51,6 +57,7 @@ export function Directory({d,locked,update,open,check}:{open:(c:Contact)=>void,c
    {!archived&&<button onClick={()=>open(c)}>Open chat</button>}
    {!archived&&c.consent&&!c.phone.includes('/')&&<button onClick={()=>check(c)}>Check number</button>}
    <button disabled={locked} aria-label={(archived?'Restore ':'Archive ')+c.name} onClick={()=>archive([c.phone])}>{archived?<RotateCcw size={17}/>:<Archive size={17}/>}{archived?'Restore':'Archive'}</button>
+   <button className="erase" disabled={locked} aria-label={'Delete '+c.name} onClick={()=>erase([c.phone])}><Trash2 size={16}/>Delete</button>
   </div>)}
  </section>
 }
@@ -74,7 +81,7 @@ export function Preview({d,j,edit}:{d:DB,j:Job,edit:(job:Job)=>void}){
  </details>
 }
 
-export function CampaignRow({d,j,locked,update,edit,outbox}:{j:Job,edit:()=>void,outbox:()=>void}&Common){
+export function CampaignRow({d,j,locked,update,edit,outbox,erase}:{erase:()=>void,j:Job,edit:()=>void,outbox:()=>void}&Common){
  const [q,search]=useState('')
  const {done,left,pending,removed,percent,delivered,read,issues}=progress(d,j)
  const recurring=j.repeat==='Weekly'||j.repeat==='Daily'
@@ -82,7 +89,7 @@ export function CampaignRow({d,j,locked,update,edit,outbox}:{j:Job,edit:()=>void
  const people=new Map(d.contacts.map(c=>[c.phone,c]))
  return <section className="campaignRow">
   <div className="jobTitle"><strong>{j.name}</strong><span className={status==='Complete'?'green':'tag'}>{status}</span></div>
-  <small>{j.simulation?'Simulation':'Live'} · {j.group}{recurring?' · '+j.repeat+' · All runs':''}</small>
+  <small>{j.simulation?'Simulation':'Live'} · {j.group}{j.group==='Labels'?' · '+j.targetTags?.join(', '):j.group==='Selected'?' · '+j.selected?.length:''}{recurring?' · '+j.repeat+' · All runs':''}</small>
   {(left+done+removed>0)&&<>
    <div className="jobTitle" aria-live="polite"><b>{done} {j.simulation?'simulated':'sent'} · {left} left</b>{left+done>0&&<strong>{percent}%</strong>}</div>
    {left+done>0&&<progress aria-label={j.name+' progress'} value={done} max={left+done}/>}
@@ -102,7 +109,41 @@ export function CampaignRow({d,j,locked,update,edit,outbox}:{j:Job,edit:()=>void
   <div className="tools">
    {!!left&&<button onClick={outbox}>Open Outbox</button>}
    {(left>0||!j.queued)&&<button disabled={locked} onClick={()=>update(old=>({...old,jobs:old.jobs.map(x=>x===j?{...x,paused:!x.paused}:x)}))}>{j.paused?'Resume':'Pause'}</button>}
-   <button disabled={locked} onClick={edit}>{j.planned!==undefined?'Copy as draft':'Edit'}</button>
+   <button disabled={locked} onClick={edit}>{j.planned!==undefined?'Copy as draft' :'Edit'}</button>
+   <button className="erase" disabled={locked||!j.id} onClick={()=>{if(confirm('Delete “'+j.name+'” and cancel '+left+' pending message(s) and all future runs? Contacts and sent history stay.'))erase()}}><Trash2 size={16}/>Delete campaign</button>
   </div>
  </section>
+}
+
+export function AudiencePicker({d,j,edit,stages}:{d:DB,j:Job,edit:(job:Job)=>void,stages:string[]}){
+ const [q,search]=useState('')
+ const manual=j.group==='Selected',byTag=j.group==='Labels'
+ const choices=new Set(manual?j.selected:j.targetTags)
+ const count=audience(d,j).length
+ const available=manual?audience(d,{...j,group:'All',excluded:[]}).filter(c=>matches(c,q)):[]
+ const groups=new Set(['All','Selected','Labels',...stages,...d.contacts.filter(c=>c.list).map(c=>'List · '+c.list),j.group])
+ function save(){
+  edit({...j,...(manual?{selected:[...choices]}:{targetTags:[...choices]})})
+ }
+ function toggle(value:string){
+  if(choices.has(value))choices.delete(value)
+  else choices.add(value)
+  save()
+ }
+ return <div className="pickAudience fullLine">
+  <div className="tools"><strong>Audience</strong>
+   <select aria-label="Audience" value={j.group} onChange={e=>{search('');edit({...j,group:e.target.value,selected:[],targetTags:[],excluded:[]})}}>
+    {[...groups].map(g=><option key={g} value={g}>{g==='All'?'All eligible contacts':g==='Selected'?'Selected contacts':g==='Labels'?'By label':g}</option>)}
+   </select><strong role="status">{count} {count===1?'recipient':'recipients'}</strong>
+  </div>
+  <small>Only consenting contacts can receive this campaign. Paused, archived and opted-out contacts are skipped. Use Preview to exclude people from this campaign only.</small>
+  {byTag&&<><p>Choose one or more labels. A contact matching any of them is included once. Create labels in Contacts.</p>
+   <div className="tools">{[...new Set([...labels(d),...choices])].map(t=><label key={t}><input type="checkbox" checked={choices.has(t)} onChange={()=>toggle(t)}/>{t}</label>)}</div></>}
+  {manual&&<>
+   <div className="tools"><input type="search" placeholder="Find name, number or label" aria-label="Search eligible contacts" value={q} onChange={e=>search(e.target.value)}/>
+   <button type="button" disabled={!available.length} onClick={()=>{available.forEach(c=>choices.add(c.phone));save()}}>Select matching ({available.length})</button>
+   <button type="button" disabled={!choices.size} onClick={()=>{choices.clear();save()}}>Clear selection</button></div>
+   <div className="recipientRows">{!available.length&&<p>No eligible contacts match.</p>}{available.map(c=><label key={c.phone}><input type="checkbox" checked={choices.has(c.phone)} onChange={()=>toggle(c.phone)}/><span>{c.name} <Tags c={c}/><small>{c.phone}</small></span></label>)}</div>
+  </>}
+ </div>
 }
