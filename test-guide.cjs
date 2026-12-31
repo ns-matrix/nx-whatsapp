@@ -66,6 +66,18 @@ async function test(){
  inbound('brochure','m4')
  assert.equal(db.queue[0].file.name,'Services.pdf')
  await assert.rejects(call('send',db.queue[0].id,null,true),/five seconds/)
+ db.products=[{id:'gift',name:'Gift box',price:950,photo:'data:image/jpeg;base64,AQ==',account:n.id}]
+ save()
+ inbound('Show me the gift box','media1')
+ const product=db.queue[0]
+ assert.equal(product.productId,'gift')
+ product.photo='data:image/jpeg;base64,Ag==';save()
+ await assert.rejects(call('send',product.id,null,true))
+ product.photo=db.products[0].photo;save()
+ await new Promise(resolve=>setTimeout(resolve,5100))
+ await call('send',product.id,null,true)
+ assert.equal(sent[1][1].image[0],1)
+ assert.equal(sent[1][1].caption,'Gift box · ₹950')
  inbound('HUMAN','m5')
  assert(db.contacts[0].human)
  assert.equal(db.queue.length,0)
@@ -73,7 +85,7 @@ async function test(){
  assert(db.blocked.includes(jid))
  inbound('START','m7')
  assert.equal(db.queue.length,0)
- assert.equal(sent.length,1)
+ assert.equal(sent.length,2)
  console.log('PASS inbound greeting, START, names, area, SKIP, AI context, PDF, handover, STOP and campaign isolation')
 }
 test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{runtime?.close();fs.rmSync(directory,{force:true,recursive:true,maxRetries:5})})

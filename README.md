@@ -126,3 +126,15 @@ Simulation is restored on reload. Live mode requires a native confirmation. Use 
 - electron/connectors.cjs holds the Google and Meta requests.
 - electron/mcp.cjs serves the optional local read and proposal tools.
 - electron/preload.cjs exposes desktop operations. Never paste customer tokens into source files or screenshots.
+
+## Product attachments
+
+In **Products**, enter a name, price and audience. Add one image (JPEG, PNG or WebP), MP4 or PDF up to 5 MB. Existing photos stay in the shared catalog. A number-specific product overrides a shared product with the same name. Private numbers only use their assigned products.
+
+- **Manual** — Open Chats → Details and select the product. Check the attachment and price in the Outbox. Simulation never delivers a real message.
+- **Automatic** — Ask for a single named product, for example “Can I see the Classic Hamper?” Guided customers complete START and the intake questions first. NX matches catalog names locally. It does not infer an attachment from a vague description or send arbitrary files suggested by a model. Existing automation limits and opt-outs still apply.
+- **Delivery** — Linked WhatsApp accounts support product attachments. Cloud delivery remains text only. A changed or removed product can invalidate a pending reply. Cancel that draft and choose the product again.
+
+### UI regression checks
+
+Run npm test for the mocked delivery checks. To exercise the phone interface with isolated data, run node termux/build.cjs after installing the phone dependencies, then run python test-mobile.py with Python Playwright and Chromium installed. Set CHROME to your local Chromium executable if needed. The test intercepts browser requests, injects synthetic contacts and products in memory and never connects to WhatsApp.

@@ -1,3 +1,4 @@
+import {catalog,matchProduct,productReply} from '../../electron/catalog.mjs'
 export type Step={id:string,x:number,y:number,text:string,options:{key:string,to:string}[],handover?:boolean}
 export type Script={id:string,name:string,trigger:string,enabled:boolean,steps:Step[]}
 export type Profile={id:string,name:string,instructions:string,model:string}
@@ -5,7 +6,7 @@ export type Attachment={name:string,type:string,data:string}
 export type WebPage={url:string,text:string}
 export type Knowledge={info:string,agent:string,webPages?:WebPage[],sourceURL?:string}
 export type GuideState={sent?:boolean,stage?:string,name?:string,location?:string,started?:number,invited?:number}
-export type Plan={state:GuideState,text?:string,file?:Attachment,ai?:boolean,intro?:boolean}
+export type Plan={photo?:string,productId?:string,state:GuideState,text?:string,file?:Attachment,ai?:boolean,intro?:boolean}
 export type Account={guided?:boolean,businessName?:string,brochure?:Attachment,reviewOnly?:boolean,name:string,id:string,reconnect?:boolean,profile?:string,aiOff?:boolean,logo?:string,label?:string,description?:string,kb?:Knowledge,shared?:boolean,since?:number}
 export const separate=(n?:Account)=>!!n?.kb&&!n.shared
 export function newAccount(id:string,name:string):Account{return {id,name,kb:{info:'',agent:defaults.agent}}}
@@ -27,10 +28,10 @@ export function choices(step:Step){
 export type Contact={guide?:GuideState,pauseUntil?:number,owner?:string,readAt?:number,profile?:string,cursor?:string,name:string,phone:string,notes:string,stage:string,consent?:boolean,human?:boolean,list?:string,created?:number}
 export type Msg={guided?:boolean,intro?:boolean,simulation?:boolean,attachment?:string,analysis?:string,phone:string,text:string,time:number,out:boolean,auto?:boolean,uid?:string,live?:boolean,receipt?:number,sender?:string}
 export type Job={simulation?:boolean,file?:Attachment,name:string,text:string,when:string,group:string,paused:boolean,id?:string,repeat?:string,photo?:string,queued?:boolean}
-export type Item={id:string,name:string,price:number,photo:string}
+export type Item={account?:string,file?:Attachment,id:string,name:string,price:number,photo:string}
 export type Ticket={id:string,kind:string,phone:string,title:string,amount:number,when:string,state:string,time:number}
 export type Card={id:string,channel:string,title:string,body:string,when:string,done:boolean}
-export type Task={guided?:boolean,simulation?:boolean,ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
+export type Task={productId?:string,guided?:boolean,simulation?:boolean,ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
 export type Flow={word:string,reply:string,stage:string,hand:boolean,on:boolean}
 export type DB=Features & {voiceModel?:string,mcp?:boolean,sender?:string,numbers:Account[],contacts:Contact[],messages:Msg[],jobs:Job[],rules:{word:string,reply:string,on:boolean}[],base:string,model:string,
   accepted:boolean,info:string,agent:string,limit:number,start:number,end:number,delay:number,products:Item[],tickets:Ticket[],cards:Card[],queue:Task[],blocked:string[],flows:Flow[],audit:string[],autoAI:boolean}
@@ -48,7 +49,7 @@ export function optOut(d:DB,phone:string):DB{
 export function receive(d:DB,c:Contact,text:string,uid?:string,attachment?:string,plan?:Plan):DB{
  if(uid&&d.messages.some(m=>m.uid===uid))return d
  const phone=c.phone,time=Date.now(),word=text.toLowerCase().trim()
- const next:DB={...d,contacts:d.contacts.some(x=>x.phone===phone)?d.contacts:[...d.contacts,c],messages:[...d.messages,{phone,text,time,out:false,uid,attachment,simulation:!uid,guided:!!plan?.ai,intro:plan?.intro}],queue:d.queue.filter(t=>t.phone!==phone||!['Guide','Rule','Flow','AI','Price follow-up'].includes(t.source))}
+ const next:DB={...d,contacts:d.contacts.some(x=>x.phone===phone)?d.contacts:[...d.contacts,c],messages:[...d.messages,{phone,text,time,out:false,uid,attachment,simulation:!uid,guided:!!plan?.ai,intro:plan?.intro}],queue:d.queue.filter(t=>t.phone!==phone||!!t.job||(!['Guide','Rule','Flow','AI','Price follow-up'].includes(t.source)&&!(t.source==='Product'&&t.replyTo)))}
  if(/^(stop|unsubscribe|opt out|cancel subscription|बंद)[.!\s]*$/i.test(word))return optOut(next,phone)
  if(blocked(d,phone)||paused(c))return next
  if(/^(human|representative|agent|speak to a manager|talk to an agent)[.!\s]*$/i.test(word)){
@@ -57,11 +58,16 @@ export function receive(d:DB,c:Contact,text:string,uid?:string,attachment?:strin
  }
  if(uid&&plan){
    next.contacts=next.contacts.map(x=>x.phone===phone?{...x,name:plan.state.name||x.name,guide:plan.state}:x)
-   if(plan.text)next.queue.push({...makeTask(phone,plan.text,'Guide',time),replyTo:uid,guided:true,file:plan.file})
+   if(plan.text)next.queue.push({...makeTask(phone,plan.text,'Guide',time,plan.photo),productId:plan.productId,replyTo:uid,guided:true,file:plan.file})
    return next
  }
  // Dedicated businesses must never send the workspace's shared rules or catalog.
- if(separate(accountOf(d,phone)))return next
+ const account=accountOf(d,phone)
+ const item=matchProduct(catalog(d.products,account),text)
+ if(separate(account)){
+   if(item)next.queue.push({...makeTask(phone,'','Product',time+Math.max(5,d.delay)*1000),...productReply(item),productId:item.id,replyTo:uid})
+   return next
+ }
  const menu=d.scripts?.find(x=>x.enabled&&x.trigger.trim().toLowerCase()===word)||
     d.scripts?.find(x=>x.enabled&&x.steps.some(s=>s.id===c.cursor))
  if(menu){
@@ -77,12 +83,12 @@ export function receive(d:DB,c:Contact,text:string,uid?:string,attachment?:strin
  const hand=flow?.hand||/\b(human|speak to a manager|talk to an agent)\b/.test(word)
  if(hand||flow?.stage)next.contacts=next.contacts.map(x=>x.phone===phone?{...x,human:!!hand,stage:flow?.stage||x.stage}:x)
  if(hand)return next
- const item=d.products.find(x=>word.includes(x.name.toLowerCase()))
+
  const reply=flow?.reply||rule?.reply||(item?item.name+' · ₹'+item.price:'')
  if(d.followHours&&d.followHours>0&&c.consent&&/price|cost|quote|कीमत|दाम/i.test(text)&&!d.messages.some(x=>x.phone===phone&&x.out&&x.text===personalize(d.followText||'Do you have any questions about the quote?',c))){
   next.queue.push(makeTask(phone,personalize(d.followText||'Do you have any questions about the quote?',c),'Price follow-up',time+d.followHours*3600000))
  }
- if(reply)next.queue.push({...makeTask(phone,personalize(reply,c),flow?'Flow':rule?'Rule':'Product',time+Math.max(5,d.delay)*1000,item?.photo),replyTo:uid})
+ if(reply)next.queue.push({...makeTask(phone,personalize(reply,c),flow?'Flow':rule?'Rule':'Product',time+Math.max(5,d.delay)*1000,item?.file?undefined:item?.photo),file:item?.file,productId:item?.id,replyTo:uid})
  return next
 }
 export function audience(d:DB,j:Job){
@@ -154,7 +160,7 @@ export function context(d:DB,c:Contact,live=false){
    step:history.at(-1)?.intro?'Introduce relevant services and products briefly, then ask what the customer needs. Do not repeat questions already answered.':'Answer the latest enquiry using the known details.',
    brochure:n?.brochure&&n.guided?'Offer the brochure by asking the customer to reply BROCHURE. Never claim to have sent it.':undefined,
    business:kb.info,website:websiteFacts(kb.webPages||[],query),
-   catalog:isolated?[]:d.products.map(({name,price})=>({name,price})),
+   catalog:catalog(d.products,n).map(({name,price})=>({name,price})),
    history:history.map(m=>[m.out?'agent':'customer',m.text,m.analysis||''])
  })
 }

@@ -1,3 +1,4 @@
+const {catalog,matchProduct,productReply}=require('./catalog.mjs')
 const path=require('node:path')
 module.exports=function runtime({directory,notify,confirm,loadWA=()=>import('baileys'),load=require}){
 const store=require('./store.cjs')(path.join(directory,'nx-workspace.sqlite'))
@@ -67,6 +68,10 @@ async function connect(id){
           if(!stop&&!c?.human&&!(c?.pauseUntil>Date.now())&&!db.blocked.includes(jid.replace('@s.whatsapp.net',''))){
             if(permits.guiding()&&n?.guided&&!n.aiOff&&!n.reviewOnly&&c?.consent!==false){
               plan=require('./guide.cjs')(n,c,body,m.pushName)
+              if(plan.ai&&!plan.intro){
+                const item=matchProduct(catalog(db.products||[],n),body)
+                if(item)plan={state:plan.state,...productReply(item),productId:item.id}
+              }
             }
             if(plan||c?.consent)permits.remember(phone,uid,Date.now(),plan)
             else permits.cancel(phone)
@@ -175,6 +180,11 @@ handler('nx:send',async (taskId,cloud,automatic=false)=>{
    if(task.job&&db.jobs.find(j=>j.id===task.job)?.paused)throw Error('Campaign paused')
    const [sender,jid]=task.phone.includes('/')?task.phone.split('/'):[db.sender||db.numbers[0].id,task.phone+'@s.whatsapp.net']
    if(!/^([0-9]+@(s\.whatsapp\.net|lid)|[0-9-]+@g\.us)$/.test(jid))throw Error('Invalid address')
+   if(task.productId&&!task.job){
+     const item=catalog(db.products||[],db.numbers.find(n=>n.id===sender)).find(x=>x.id===task.productId)
+     if(!item||item.photo!==(task.photo||'')||JSON.stringify(item.file)!==JSON.stringify(task.file)||
+       (['Product','Guide'].includes(task.source)&&productReply(item).text!==task.text))throw Error('Product or sender changed. Create a new draft.')
+   }
    const conn=connections.get(sender)
    if(cloud&&(task.phone.includes('/')||task.photo||task.file))throw Error('Cloud API requires a numeric contact and text only')
    if(automatic&&!task.job&&db.numbers.find(n=>n.id===sender)?.reviewOnly)throw Error('This number is set to review only')

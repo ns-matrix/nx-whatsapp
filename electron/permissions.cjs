@@ -8,7 +8,7 @@ module.exports=function permissions(){
  function remember(phone,uid,now=Date.now(),plan){inbound.set(phone,{uid,now,plan})}
  function guidedReply(db,t){
    const event=inbound.get(t.phone),plan=event?.plan
-   if(!guide||!plan||t.job||t.photo||!t.replyTo||event.uid!==t.replyTo)return false
+   if(!guide||!plan||t.job||t.photo!==plan.photo||t.productId!==plan.productId||!t.replyTo||event.uid!==t.replyTo)return false
    const n=db.numbers.find(x=>t.phone.startsWith(x.id+'/'))
    const c=db.contacts.find(x=>x.phone===t.phone)
    if(!n?.guided||n.aiOff||n.reviewOnly||!c||c.consent===false)return false

@@ -1,23 +1,23 @@
 #boot{margin:15vh auto;max-width:85%;text-align:center;font:17px system-ui;color:#25436c}
 body[data-offline]::after{content:attr(data-offline);position:fixed;inset:0;z-index:500;background:#0a193ee8;color:white;padding:35vh 8vw;font:18px system-ui;text-align:center}
 @media(max-width:800px){
-#nx{height:100dvh;flex-direction:column-reverse;font-family:system-ui,sans-serif}
+#nx{height:var(--viewport,100dvh);flex-direction:column-reverse;font-family:system-ui,sans-serif}
 #nx .rail{border:0;border-top:1px solid #dbe2ed;flex-direction:row;width:100%;height:auto;gap:1px;padding:3px 4px calc(3px + env(safe-area-inset-bottom));justify-content:space-around}
-#nx .rail button{padding:10px 7px;min-height:41px}
+#nx .rail button{padding:10px 7px;min-height:44px}
 #nx .rail button:nth-child(6),#nx .rail .grow{display:none}
-#nx aside,#nx:has(.inboxMain) aside{position:absolute;z-index:8;inset:0 auto 0 0;width:min(88vw,315px);height:100dvh;box-shadow:0 0 0 100vw #11233f66}
+#nx aside,#nx:has(.inboxMain) aside{position:absolute;z-index:8;inset:0 auto 0 0;width:min(88vw,315px);height:100%;box-shadow:0 0 0 100vw #11233f66}
 #nx main{padding:14px;gap:12px;min-height:0;overscroll-behavior:contain}
 #nx main:not(.inboxMain)>*{flex-shrink:0}
 #nx .rail{overflow-x:auto;justify-content:space-between}#nx .rail button{flex-shrink:0}
 #nx header{flex-wrap:wrap;gap:6px}
 #nx header>div{flex-basis:100%}
-#nx h1{font-size:25px}
+#nx h1{font-size:1.625rem}
 #nx article,#nx .cards>button{padding:14px;border-radius:15px;overflow:auto}
 #nx .pair,#nx .fields,#nx .studio{grid-template-columns:minmax(0,1fr)}
 #nx .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
 #nx .line,#nx .heading,#nx h2{flex-wrap:wrap}
 #nx .line .grow{min-width:105px}
-#nx input,#nx textarea,#nx select{font-size:16px;max-width:100%;scroll-margin:70px}
+#nx input,#nx textarea,#nx select{font-size:1rem;max-width:100%;scroll-margin:70px}
 #nx label{margin:8px}
 #nx.welcome{display:block;padding:12px;overflow:auto}
 #nx.welcome>section{display:block}
@@ -34,7 +34,7 @@ body[data-offline]::after{content:attr(data-offline);position:fixed;inset:0;z-in
 #nx .threadLink>div:last-child{display:none}
 #nx .conversation{flex:1}
 #nx .conversation .peer{gap:4px;flex-wrap:wrap}
-#nx .conversation .peer button{padding:8px;font-size:12px}
+#nx .conversation .peer button{padding:8px;font-size:.875rem}
 #nx .conversation .thread{padding:10px;min-height:60px}
 #nx .conversation .initial{display:none}
 #nx .composer .tools{flex-wrap:nowrap;overflow-x:auto}
@@ -45,4 +45,70 @@ body[data-offline]::after{content:attr(data-offline);position:fixed;inset:0;z-in
 #nx .emptyChat{padding:16px}
 #nx .board{height:340px}
 #nx .inspector{max-height:none}
+}
+@media(max-width:800px){
+ #nx .rail{flex:none;gap:0;padding-inline:var(--s1)}
+ #nx .rail button{min-width:44px;min-height:44px}
+ #nx .rail button:nth-last-child(2),#nx .rail button:nth-child(5){display:none}
+ #nx .rail .liveDot,#nx .rail .simDot{font-size:.8125rem;padding:var(--s1)}
+ #nx main{padding:var(--s4);gap:var(--s4)}
+ #nx main.inboxMain{padding:0;overflow:auto}
+ #nx .inbox4{min-height:0;flex:1 0 auto;height:100%}
+ #nx .conversation{overflow:auto;min-height:0}
+ #nx .conversation>*{flex-shrink:0}
+ #nx .conversation .thread{flex:1 0 80px}
+ #nx .conversation .peer>.grow{white-space:normal;overflow-wrap:anywhere}
+ #nx .conversation .peer button{min-width:44px}
+ #nx .composer .peer textarea{flex:1 0 8rem}
+ #nx .composer .peer button{margin-inline-start:auto}
+ #nx .roster .scroll{max-height:none}
+ #nx .roster .threadLink{width:min(60vw,13rem)}
+ #nx .inbox4:has(.composer :focus) .conversation>.peer,#nx:has(.composer :focus) .rail{display:none}
+ #nx article{overflow:visible}
+ #nx .line,#nx .heading,#nx form,#nx .tools:not(.composer .tools){flex-wrap:wrap}
+ #nx :is(.line,.tools,.heading) button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ #nx :is(.line,.tools,.heading) select{max-width:100%}
+ #nx .accountCard .accountActions{margin-inline-start:auto}
+ #nx .accountCard .accountActions summary{width:44px;height:44px}
+ #nx .accountCard .accountActions>div{max-width:calc(100vw - 64px)}
+ #nx :is(article,.cards>button){padding:var(--s4)}
+ #nx .library label{margin:0}
+ #nx .rail .on{background:var(--active)}
+ #nx .replyNumber{padding-inline:0}
+ #nx .guideOptions label{margin-inline:0}
+ #nx .cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
+ #nx .cards>button div{flex-wrap:wrap;gap:var(--s1)}
+ #nx .cards>button strong{font-size:1.75rem}
+ #nx .pair .plot{margin-inline:var(--s3)}
+ #nx .modePicker{max-width:100%;flex-wrap:wrap}
+ #nx .modePicker button{padding-inline:var(--s2);flex:1 1 auto}
+ #nx aside footer{max-height:34dvh;overflow:auto}
+ #nx .brand{padding:var(--s2) var(--s4)}
+ #nx .threadLink .initial{flex:none}
+}
+@media(max-width:360px){#nx main{padding:var(--s3)}#nx .rail button:nth-child(3){display:none}}
+@media(max-width:800px){
+ #nx main header>div{flex:1 1 calc(100% - 60px)}
+ #nx header>button:not(.nxBack){flex:1 1 auto;padding:10px 12px}
+ #nx .listing .conversation:not(:has(.emptyChat)),#nx .reading .roster{display:none}
+ #nx .listing .roster{height:auto;max-height:100%;display:flex;flex-direction:column}
+ #nx .listing .roster .scroll{display:block;overflow:auto}
+ #nx .listing .roster .threadLink{width:100%;padding:var(--s3);gap:var(--s3)}
+ #nx .listing .threadLink>div:last-child{display:block}
+ #nx .listing .threadLink .grow{overflow:hidden}
+ #nx .listBack{display:inline-flex;width:44px;height:44px;flex:none}
+ #nx .reading .conversation>.peer>.grow{flex:1 1 calc(100% - 56px)}
+ #nx .reading .conversation>.peer>button:not(.listBack){flex:1}
+ #nx .reading .composer .peer{flex-wrap:nowrap}
+ #nx .composer .sendButton{width:44px;height:44px;padding:0;flex:none}
+ #nx .composer .sendButton span{display:none}
+ #nx .reading .composer textarea{flex:1 1 0;font-size:1rem}
+ #nx .reading .composer{position:sticky;bottom:0;background:var(--surface)}
+ #nx .reading .composer .tools{margin:var(--s1) var(--s2)}
+ #nx .reading .composer .tools>*{min-height:44px}
+ #nx .reading .composer .tools select{width:auto}
+ #nx .replyNumber .grow{flex-basis:calc(100% - 60px)}
+ #nx .replyNumber select{width:100%}
+ #nx .replyNumber{gap:var(--s2)}
+ #nx .providerSummary small{order:1}
 }

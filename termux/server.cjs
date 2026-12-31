@@ -23,7 +23,7 @@ function create(directory){
   function json(status,value){res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value??null))}
   const host='127.0.0.1:'+server.address().port
   res.setHeader('Cache-Control','no-store')
-  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Referrer-Policy','no-referrer')
   if(req.headers.host!==host)return json(403,'Invalid host')
