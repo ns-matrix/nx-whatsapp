@@ -52,7 +52,7 @@ export function Website({d,read,save}:{d:Knowledge,read?:(url:string)=>Promise<s
    {preview.map(x=><details key={x.url}><summary>{x.url}</summary><textarea aria-label={'Review '+x.url} value={x.text} onChange={e=>show(preview.map(p=>p===x?{...p,text:e.target.value}:p))}/><button onClick={()=>show(preview.filter(p=>p!==x))}>Skip page</button></details>)}
    {!!preview.length&&<button className="dark" disabled={preview.some(p=>!p.text.trim())} onClick={()=>{
      const existing=(d.webPages||[]).filter(p=>!preview.some(x=>x.url===p.url))
-     save([...existing,...preview]);show([]);change('');report('Pages added. Matching URLs updated.')
+     save([...existing,...preview]);show([]);change('');report('Pages added to the workspace. Check the save status above.')
    }}>Use {preview.length} reviewed pages</button>}
    {!!d.webPages?.length&&<details><summary>{d.webPages.length} active pages · add another site above</summary>
      {d.webPages.map(x=><details key={x.url}><summary>{x.url}</summary><p>{x.text}</p><button onClick={()=>save(d.webPages!.filter(p=>p!==x))}>Remove page</button></details>)}</details>}

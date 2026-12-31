@@ -19,7 +19,7 @@ server.listen(0,'127.0.0.1',async()=>{
    await call('start',[],403,'bad')
    await call('start',[],403,token,'https://example.org')
    client=(await call('start')).session
-   const db=JSON.stringify({accepted:true,contacts:[]})
+   const db=JSON.stringify({accepted:true,contacts:[],info:'Shared facts',numbers:[{id:'fixture',kb:{info:'Private facts',agent:'Test replies'}}]})
    await call('write',[db])
    for(const answer of [false,true]){
      const operation=call('live',[true])

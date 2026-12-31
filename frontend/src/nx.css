@@ -306,3 +306,14 @@ body,#root{margin:0!important;padding:0!important;max-width:none!important;overf
 #nx .pickAudience select{max-width:100%}
 #nx button.erase{color:#a51e23;background:#fff1f1}
 #nx button.erase:hover:enabled{color:white;background:#9b191f}
+
+#nx .kbHeader,#nx .kbSave{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#nx .kbHeader{justify-content:space-between;align-items:flex-start;margin-top:12px}
+#nx .kbHeader>[role=status]{flex:1;min-width:0}
+#nx .kbHeader .accountActions summary{width:44px;height:44px;padding:0}
+#nx .kbHeader .accountActions>div{width:min(16rem,70vw)}
+#nx .kbHeader .accountActions button{white-space:normal;text-align:left}
+#nx .knowledge textarea[readonly]{background:var(--surface);color:var(--muted)}
+#nx .knowledge textarea{min-height:9rem;scroll-margin-bottom:5rem}
+#nx .kbSave button{min-height:44px;white-space:normal;max-width:100%}
+#nx .kbSave small{overflow-wrap:anywhere}

@@ -12,7 +12,11 @@ let saved=JSON.stringify({accepted:true,numbers:[{name:'Bloom Studio',id:'flower
  products:[{id:'rose',name:'Rose bouquet',price:1250,photo:''}],
  jobs:[],rules:[],base:'',model:''})
 setTimeout(()=>{const s=document.createElement('script');s.src='/app.js';document.body.append(s)},0)
-window.nxDesktop={phone:true,health:async()=>({}),backups:async()=>[],models:async()=>[],read:()=>saved,write:async s=>{saved=s},listen:()=>()=>{},state:async()=>[],
+window.nxDesktop={phone:true,health:async()=>({}),backups:async()=>[],models:async()=>[],read:()=>saved,write:async s=>{
+ if(window.delayWrite)await new Promise(r=>setTimeout(r,400))
+ if(window.failWrite)throw Error('storage test')
+ saved=s;window.persisted=JSON.parse(s)
+},listen:()=>()=>{},state:async()=>[],
  draft:async()=>{await new Promise(r=>setTimeout(r,450));if(!window.ok)throw Error('Test unavailable');return 'OK'}}
 """
 def serve(route):
@@ -51,6 +55,31 @@ with sync_playwright() as pw:
         for title in ['Numbers','Settings','Knowledge','Products']:
             navigate(title)
             check(title)
+        navigate('Knowledge')
+        page.get_by_label('Knowledge options').click()
+        page.get_by_text('Edit business notes',exact=True).click()
+        page.get_by_label('Business notes',exact=True).fill('Shared fixture')
+        page.get_by_label('Reply instructions',exact=True).fill('Friendly')
+        page.locator('.kbHeader').get_by_text('Autosaved at',exact=False).wait_for()
+        page.evaluate('window.delayWrite=true')
+        page.locator('.kbHeader button.dark').click()
+        assert page.locator('.kbHeader button.dark').is_disabled()
+        page.locator('.kbHeader').get_by_text('Knowledge saved at',exact=False).wait_for()
+        page.evaluate('window.delayWrite=false')
+        page.locator('.knowledge select').select_option('fire')
+        page.get_by_label('Knowledge options').click()
+        page.get_by_text('Edit reply instructions',exact=True).click()
+        page.get_by_label('Reply instructions',exact=True).fill('Specific reply')
+        page.evaluate('window.failWrite=true')
+        page.locator('.kbHeader button.dark').click()
+        page.get_by_text('Retry save',exact=True).wait_for()
+        assert not page.locator('.kbHeader').get_by_text('Knowledge saved at',exact=False).count()
+        page.evaluate('window.failWrite=false')
+        page.get_by_text('Retry save',exact=True).click()
+        page.locator('.kbHeader').get_by_text('Knowledge saved at',exact=False).wait_for()
+        assert page.evaluate("window.persisted.numbers[1].kb.agent==='Specific reply' && window.persisted.agent==='Friendly' && window.persisted.info==='Shared fixture'")
+        check('Knowledge save')
+        navigate('Products')
         page.locator('.library input[name=name]').fill('Gift hamper')
         page.locator('.library input[name=price]').fill('1499')
         upload=page.locator('.upload input')

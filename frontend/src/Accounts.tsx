@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react'
-import {BookOpen,EllipsisVertical,Pencil,Settings2,Trash2,Upload} from 'lucide-react'
+import {Save,BookOpen,EllipsisVertical,Pencil,Settings2,Trash2,Upload} from 'lucide-react'
 import type {DB,Account,Knowledge} from './business'
 import {Website} from './Website'
 
@@ -60,16 +60,44 @@ export function Editor({n,profiles,save,cancel}:{n:Account,profiles:DB['profiles
  </article>
 }
 
-export function Sources({data,read,save}:{data:Knowledge,read?:(url:string)=>Promise<string>,save:(delta:Partial<Knowledge>)=>void}){
+export function Sources({data,read,save,commit,status,saving}:{commit:()=>void,status:string,saving:boolean,data:Knowledge,read?:(url:string)=>Promise<string>,save:(delta:Partial<Knowledge>)=>void}){
  const [error,warn]=useState('')
+ const notes=useRef<HTMLTextAreaElement>(null),instructions=useRef<HTMLTextAreaElement>(null)
+ const menu=useRef<HTMLDetailsElement>(null)
+ const [editing,edit]=useState(!data.info&&!data.agent)
+ const [importing,importFile]=useState(false)
+ function focus(field:HTMLTextAreaElement|null){
+   if(menu.current)menu.current.open=false
+   edit(true)
+   requestAnimationFrame(()=>{field?.focus();field?.scrollIntoView({block:'center'})})
+ }
+ const controls=<div className="kbSave">
+   <button className="dark" disabled={saving||importing} onClick={()=>{edit(false);commit()}}>
+    <Save size={17}/>{saving?'Saving…':status==='Not saved'?'Retry':'Save knowledge'}
+   </button>
+   <small>{status||'Changes save automatically'}</small>
+ </div>
  return <>
+  <div className="kbHeader">
+   <div role="status" aria-live="polite">{controls}</div>
+   <details ref={menu} className="accountActions" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}}
+     onKeyDown={e=>{if(e.key==='Escape'){e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus()}}}>
+    <summary aria-label="Knowledge options" title="Edit knowledge"><EllipsisVertical size={20}/></summary>
+    <div>
+     <button onClick={()=>focus(notes.current)}><Pencil size={16}/>Edit business notes</button>
+     <button onClick={()=>focus(instructions.current)}><Pencil size={16}/>Edit reply instructions</button>
+    </div>
+   </details>
+  </div>
+  <p>Choose ⋮ to edit a section. Save knowledge confirms that your changes are stored on this device.</p>
   <Website d={data} read={read} save={webPages=>save({webPages})}/>
-  <h2>Business notes</h2><p>Include your prices, service area, policies and hours.</p>
-  <textarea aria-label="Business notes" value={data.info} onChange={e=>save({info:e.target.value})}/>
-  <input type="file" aria-label="Import text" accept=".htm,.html,.txt,.md" onChange={async e=>{
+  <h2>Business notes{!editing&&<button onClick={()=>focus(notes.current)}><Pencil size={16}/>Edit</button>}</h2><p>Add personal details or business information the assistant can use.</p>
+  <textarea ref={notes} readOnly={!editing||importing} aria-label="Business notes" value={data.info} onChange={e=>save({info:e.target.value})}/>
+  <input disabled={importing||saving} type="file" aria-label="Import text" accept=".htm,.html,.txt,.md" onChange={async e=>{
    const f=e.target.files?.[0];e.target.value=''
    if(!f)return
    try{
+    importFile(true)
     if(f.size>2000000)throw Error('Choose a text file smaller than 2 MB.')
     const raw=await f.text(),template=document.createElement('template')
     template.innerHTML=raw
@@ -77,9 +105,10 @@ export function Sources({data,read,save}:{data:Knowledge,read?:(url:string)=>Pro
     const text=/\.html?$/i.test(f.name)?template.content.textContent||'':raw
     if(confirm('Append this file to the selected knowledge base?'))save({info:(data.info+'\n'+text.slice(0,16000)).trim()})
     warn('')
-   }catch(e){warn(String(e))}
+   }catch(e){warn(String(e))}finally{importFile(false)}
   }}/>
   {error&&<small role="alert">{error}</small>}
-  <h2>Reply instructions</h2><textarea aria-label="Reply instructions" value={data.agent} onChange={e=>save({agent:e.target.value})}/>
+  <h2>Reply instructions{!editing&&<button onClick={()=>focus(instructions.current)}><Pencil size={16}/>Edit</button>}</h2><textarea ref={instructions} readOnly={!editing} aria-label="Reply instructions"  value={data.agent} onChange={e=>save({agent:e.target.value})}/>
+  {controls}
  </>
 }

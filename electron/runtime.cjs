@@ -115,10 +115,10 @@ handler('nx:restore',async id=>{
 handler('nx:proposals',()=>data().mcp&&data().mcpDrafts?store.proposals():[])
 handler('nx:dismiss',id=>store.dismiss(id))
 handler('nx:health',()=>store.health())
-handler('nx:write',s=>{if(!restoring){
+handler('nx:write',s=>{if(restoring)throw Error('Reload after restoring before saving.')
  const db=store.write(s)
  if(pending.size)for(const m of db.messages||[])if(m.uid&&pending.get(m.phone)?.uid===m.uid)pending.delete(m.phone)
-}})
+})
 handler('nx:groups',async id=>{
  const device=connections.get(id)?.socket
  if(!device)throw Error('Connect a number first')

@@ -115,6 +115,11 @@ export default function App(){
     }).catch(e=>notice(readable(e)))
     return ()=>{stopped=true;clearInterval(timer);off?.();document.removeEventListener('keydown',keydown)}
   },[])
+  // Acknowledge the exact save request only after its workspace write completes.
+  type SaveRequest={scope:string,kind:'auto'|'knowledge'|'number'}
+  const [request,requestSave]=useState<SaveRequest>()
+  const [ack,acknowledge]=useState<{request:SaveRequest,time:string}>()
+  const pendingSave=request&&ack?.request!==request
   const priorProducts=useRef(d.products)
   const savingCatalog=useRef(false)
   useEffect(()=>{
@@ -130,12 +135,16 @@ export default function App(){
         else localStorage.setItem(storage,JSON.stringify(d))
         if(!current)return
         fail(false)
+        if(request&&request!==ack?.request){
+          acknowledge({request,time:new Date().toLocaleTimeString()})
+          if(request.kind==='number')notice('Number details saved')
+        }
         if(savingCatalog.current){savingCatalog.current=false;notice('Catalog saved')}
       }catch{if(current){fail(true);notice('')}}
     }
     void persist()
     return ()=>{current=false}
-  },[d])
+  },[d,request])
   useEffect(()=>{document.querySelector('#nx .thread')?.scrollTo(0,1e8)},[phone,p,d.messages.length])
   const [scope,setScope]=useState(''),[editId,setEditId]=useState('')
   useEffect(()=>{document.querySelector('#nx main')?.scrollTo(0,0)},[p,editId,scope])
@@ -170,10 +179,12 @@ export default function App(){
     set(old=>({...old,numbers:old.numbers.map(n=>n.id===id?{...n,...delta}:n)}))
   }
   function saveKnowledge(delta:Partial<Knowledge>){
+    requestSave({scope,kind:'auto'})
     set(old=>scope?{...old,numbers:old.numbers.map(n=>n.id===scope?{...n,kb:{...(n.kb||{info:'',agent:defaults.agent}),...delta}}:n)}:{...old,...delta})
   }
   function switchKnowledge(n:Account,shared:boolean){
     if(!confirm('Change knowledge for '+n.name+'? Pending automatic reply drafts for this number will be removed. Older messages stay in Chats but are excluded from new AI prompts.'))return
+    requestSave({scope:n.id,kind:'auto'})
     generation.current++
     const since=Date.now()
     set(old=>({...old,queue:old.queue.filter(t=>!t.replyTo||!t.phone.startsWith(n.id+'/')),numbers:old.numbers.map(x=>x.id===n.id?{...x,shared,since,aiOff:shared?x.aiOff:false,reviewOnly:x.reviewOnly||(!shared&&x.aiOff),kb:x.kb||{info:'',agent:defaults.agent}}:x)}))
@@ -534,7 +545,7 @@ export default function App(){
     <main className={p===4?'inboxMain':''}><header>{backButton}<div><h1>{editingAccount?'Edit number':pages[p]}</h1><p>{new Date(now).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p></div>
       {[0,7,9].includes(p)&&<><button className="outline" onClick={()=>file.current?.click()}>Import contacts</button><button className="dark" onClick={()=>campaign()}>New campaign</button></>}
       <input hidden type="file" ref={file} accept=".csv,.xlsx" onChange={async e=>{const f=e.target.files?.[0];e.target.value='';if(f){try{add(f.name.toLowerCase().endsWith('.xlsx')?await workbook(f):csv(await f.text()))}catch(e){notice(String(e))}}}}/></header>
-    {failed&&<p role="alert">Local storage full or blocked. Changes may be lost.</p>}
+    {failed&&<p role="alert">Couldn’t save changes. Keep this screen open and check storage or your connection. <button onClick={()=>set(old=>({...old}))}>Retry save</button></p>}
     {note&&<div className="feedback" role="status">{note}<button aria-label="Dismiss notification" onClick={()=>notice('')}><X size={18}/></button></div>}
     {p===0&&<>
       {(d.queue.length>0||contacts.some(c=>c.human))&&<article><h2>Needs review<button onClick={()=>go(18)}>{d.queue.length} drafts →</button></h2>{contacts.filter(c=>c.human).map(c=><button key={c.phone} onClick={()=>open(c)}>{c.name} · Human handover</button>)}</article>}
@@ -549,7 +560,7 @@ export default function App(){
       <h2>Number health<button onClick={()=>go(1)}>Manage numbers</button></h2>{numbers()}
       <section className="pair"><article><h2>Campaigns<button onClick={()=>go(9)}>All campaigns</button></h2>{jobs}</article><article><h2>Scheduled<button onClick={()=>campaign()}>New schedule</button></h2>{schedules}</article></section>
     </>}
-    {p===1&&editingAccount&&<Editor key={editingAccount.id} n={editingAccount} profiles={d.profiles} save={delta=>{changeNumber(editingAccount.id,delta);back()}} cancel={back}/>}
+    {p===1&&editingAccount&&<Editor key={editingAccount.id} n={editingAccount} profiles={d.profiles} save={delta=>{requestSave({scope:editingAccount.id,kind:'number'});changeNumber(editingAccount.id,delta);back()}} cancel={back}/>}
     {p===1&&!editingAccount&&<><article><h2>Linked accounts<button onClick={()=>patch({numbers:[...d.numbers,newAccount(crypto.randomUUID(),'Number '+(d.numbers.length+1))]})}>Add number</button></h2>
     <p>{bridge?'Open ⋮ to change the logo, name, knowledge or reply settings for a number.':'Open with the updated Electron launcher to link a number.'}</p></article>{numbers()}</>}
     {p===7&&<article><h2>Contacts · {contacts.filter(c=>!c.archived).length}</h2><p>Import CSV or .xlsx with name in column A and phone in column B of the first sheet. Use text cells with country codes.</p><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);add([[String(f.get('name')),String(f.get('phone'))]]);e.currentTarget.reset()}}><input required name="name" placeholder="Full name"/><input required name="phone" placeholder="Phone with country code"/><button className="dark">Add contact</button></form>
@@ -737,7 +748,11 @@ export default function App(){
      {account&&<div className="modePicker"><button aria-pressed={!separate(account)} disabled={!separate(account)} onClick={()=>switchKnowledge(account,true)}>Shared workspace</button><button aria-pressed={separate(account)} disabled={separate(account)} onClick={()=>switchKnowledge(account,false)}>Only this number</button></div>}
      {scope&&!account?<p>Number removed.</p>:account&&!separate(account)?<><p>This number uses shared notes, websites, products and rules. Choose Only this number for a separate business.</p><button onClick={()=>go(23)}>Edit shared knowledge</button></>:<>
       <p>{account?'Only '+account.name+' uses these notes and websites. Shared rules and products are excluded.':'Used by accounts set to Shared workspace.'}</p>
-      <Sources key={scope} data={account?.kb||d} read={bridge?.page} save={saveKnowledge}/></>}
+      <Sources key={scope} data={account?.kb||d} read={bridge?.page} save={saveKnowledge}
+        commit={()=>requestSave({scope,kind:'knowledge'})}
+        saving={!!pendingSave&&request.scope===scope&&!failed&&request.kind==='knowledge'}
+        status={failed?'Not saved':request?.scope!==scope||request.kind==='number'?'':pendingSave?'Saving…':
+          (request.kind==='auto'?'Autosaved at ':'Knowledge saved at ')+ack?.time}/></>}
     </article>}
     {p===24&&<article><h2>Opt-out list</h2><p>Exact identifiers are blocked across linked senders. WhatsApp privacy IDs and phone numbers may differ.</p><form onSubmit={e=>{e.preventDefault();const val=String(new FormData(e.currentTarget).get('num')).trim();if(val)set(optOut(d,val));e.currentTarget.reset()}}><input name="num" required pattern="[0-9]{7,15}" placeholder="Country code + digits only"/><button className="dark">Block</button></form>
     {d.blocked.map(s=><div className="line" key={s}>{s}<button onClick={()=>{if(confirm('Has this contact explicitly opted back in?'))patch({blocked:d.blocked.filter(b=>b!==s)})}}>Remove block</button></div>)}</article>}
