@@ -6,7 +6,7 @@
   "scripts": {
     "start": "npm run nx:build && electron .",
     "nx:build": "npm --prefix frontend run build:nx",
-    "test": "node test.cjs && node test-desktop.cjs && node test-v4.cjs && node test-provider.cjs && node test-replies.cjs && node test-vault.cjs && node test-guide.cjs && node test-multi.cjs",
+    "test": "node test.cjs && node test-desktop.cjs && node test-v4.cjs && node test-provider.cjs && node test-replies.cjs && node test-vault.cjs && node test-guide.cjs && node test-multi.cjs && node test-catalog.cjs && node test-media.cjs",
     "build": "npm run nx:build && electron-builder --win"
   },
   "dependencies": {

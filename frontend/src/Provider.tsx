@@ -34,8 +34,8 @@ export function Provider({d,update,token,secret,api,saved,models,list,status,set
  }
  return <article className="provider">
   <h2><span><Plug size={19}/> AI connection</span><span className={status.type==='ok'?'green':'amber'}>{status.type==='ok'?'Verified':status.type==='error'?'Failed':'Unverified'}</span></h2>
-  <p>Use any provider with OpenAI Chat Completions. AI requests can reach the selected server in both delivery modes.</p>
-  <fieldset disabled={!!op||checking}>
+  <p>Choose an OpenAI-compatible provider. Both modes can send AI requests.</p>
+  <fieldset aria-busy={!!op||checking} disabled={!!op||checking}>
    <div className="tools">{Object.entries(providers).map(([label,base])=><button key={label} aria-pressed={name===label} onClick={()=>{if(name!==label)edit({provider:label,base,model:''})}}>{label}</button>)}</div>
    <div className="fields">
     <div><p>API base URL</p><input aria-label="API base URL" type="url" spellCheck={false} placeholder="https://provider.example/v1" value={d.base} onChange={e=>{const base=e.target.value.trim();if(/[?#]/.test(base)||base.includes('@')){setStatus({type:'error',msg:'Remove credentials, query strings and fragments from the URL.'});return}edit({provider:'OpenAI compatible',base})}}/></div>
