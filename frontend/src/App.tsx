@@ -1,3 +1,4 @@
+import {CampaignRow,Directory,Preview,labels} from './CampaignTools'
 import {Catalog} from './Catalog'
 import {catalog,productReply} from '../../electron/catalog.mjs'
 import {Actions,Avatar,Editor,Sources} from './Accounts'
@@ -10,7 +11,7 @@ import {useEffect,useRef,useState} from 'react'
 import {LayoutDashboard,Smartphone,Share2,CalendarDays,MessageCircle,Columns3,MessagesSquare,Users,Download,Send,UsersRound,CircleDashed,Clock,Reply,Workflow,Sparkles,Settings2,PanelLeft,Search,Eye,Check,ShieldCheck,Paperclip,Layers,History,Box,Notebook,CalendarClock,ChartColumn,BookOpen,Ban} from 'lucide-react'
 import './nx.css'
 
-import {type Plan,accountOf,separate,newAccount,type Account,type Knowledge,withoutNumber,scopeDrafts,simulateTasks,paused,profile,personalize,type Attachment,defaults,contact,receive,schedule,optOut,blocked,context,makeTask,id,csv,audience,type Contact,type Job,type DB,type Ticket,type Task} from './business'
+import {type Plan,accountOf,separate,newAccount,type Account,type Knowledge,withoutNumber,scopeDrafts,simulateTasks,paused,profile,personalize,type Attachment,defaults,contact,receive,schedule,optOut,blocked,context,makeTask,id,csv,trackExisting,type Contact,type Job,type DB,type Ticket,type Task} from './business'
 type Update={plan?:Plan,attachment?:string,receipt?:number,id:string,status:string,qr?:string,jid?:string,body?:string,name?:string,uid?:string}
 type Snapshot={id:number,created:number,bytes:number}
 type Proposal={id:string,phone:string,body:string,created:number}
@@ -23,7 +24,7 @@ const stages=['New','Qualified','Follow-up','Won']
 const storage='nx.desktop.2'
 function initial():DB{
   const saved=bridge?.read()||localStorage.getItem(storage)
-  if(saved)return {...defaults,...JSON.parse(saved)}
+  if(saved)return trackExisting({...defaults,...JSON.parse(saved)})
   return {...defaults,numbers:[{name:'Number 1',id:'first'}],contacts:[],messages:[],jobs:[],rules:[],base:'http://127.0.0.1:11434/v1',model:''}
 }
 const dateKey=(t:number)=>new Date(t).toDateString()
@@ -225,7 +226,6 @@ export default function App(){
     try{const result=await bridge.draft({model:profile(d,active)?.model||d.model,...auth,prompt:context(d,active,live)});if(modeRef.current===live){setDraft(result);setErrors(old=>({...old,[selected]:''}));setStatus({type:'ok',msg:'Chat completion succeeded.'})}}catch(e){aiError(e,selected)}finally{wait(false)}
   }
   const schedules=upcoming.length?upcoming.map(j=><button className="line" key={j.i} onClick={()=>campaign(j.i)}><b>{new Date(j.when).toLocaleString()}</b>{j.name} · {Date.parse(j.when)<=now?'Due for review':'Planned'}</button>):<p>No schedules yet. <button onClick={()=>campaign()}>Plan a campaign</button></p>
-  const jobs=d.jobs.length?d.jobs.map((j,i)=><div className="line" key={i}><button onClick={()=>campaign(i)}>{j.name} · {j.simulation?'Simulation':'Live'}</button><small>{j.paused?'Paused':j.queued?'Queued':j.when.replace('T',' ')||'Draft'}</small><button onClick={()=>patch({jobs:d.jobs.map(x=>x===j?{...x,paused:!x.paused}:x)})}>{j.paused?'Resume':'Pause'}</button></div>):<p>No campaigns yet.</p>
   const [tab,choose]=useState('All'),[details,detail]=useState(false),[attachment,attach]=useState<Attachment>(),[health,stats]=useState<Record<string,{sent:number,failed:number,attempts:number}>>({})
   const latest=new Map<string,typeof d.messages[number]>()
   const unread=new Map<string,number>()
@@ -413,10 +413,10 @@ export default function App(){
         const queue=old.queue.filter(x=>x.id!==t.id&&(x.phone!==t.phone||!x.after&&(t.source!=='Manual'||!x.replyTo||!!x.simulation===live)))
         if(follow&&old.messages.filter(m=>m.phone===t.phone&&!m.quiet).at(-1)?.uid===t.replyTo)queue.push(follow)
         return {...old,queue,contacts:t.after?old.contacts.map(c=>c.phone===t.phone&&c.stage==='Qualified'?{...c,stage:'Follow-up'}:c):old.contacts,
-          messages:[...old.messages,{phone:t.phone,out:true,text:t.text||t.file?.name||'Attachment',time:Date.now(),live:true,auto:automatic,...receipt}]}
+          messages:[...old.messages,{campaignId:t.job,phone:t.phone,out:true,text:t.text||t.file?.name||'Attachment',time:Date.now(),live:true,auto:automatic,...receipt}]}
       })
       if(!automatic)notice('Accepted by WhatsApp. Receipts update separately.')
-    }catch(e){const msg=readable(e);notice(msg);set(old=>({...old,audit:[new Date().toLocaleString()+' · Send failed · '+who(t.phone)+' · '+msg,...old.audit].slice(0,500)}))}finally{lock(false)}
+    }catch(e){const msg=readable(e);notice(msg);set(old=>({...old,queue:t.job?old.queue.map(x=>x.id===t.id?{...x,problem:msg}:x):old.queue,audit:[new Date().toLocaleString()+' · Send failed · '+who(t.phone)+' · '+msg,...old.audit].slice(0,500)}))}finally{lock(false)}
   }
   function download(name:string,body:string){
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'text/plain;charset=utf-8'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
@@ -460,7 +460,7 @@ export default function App(){
   const outbox=(list:Task[])=>list.length?list.slice().sort((a,b)=>a.due-b.due).map(t=><div className="line task" key={t.id}>
     {t.file&&<small>{t.file.name}</small>}{t.photo&&<img src={t.photo} width="60" alt="Attachment"/>}
     <div className="grow">{autoPending(t)&&<b className="green">Automatic delivery</b>}<strong>{who(t.phone)} · {t.source}</strong><small>{displayChat(t.phone)} · {autoPending(t)?'Queued for automatic delivery':t.guided?'Awaiting a new message':t.due>now+60000?new Date(t.due).toLocaleString():t.due>now?Math.ceil((t.due-now)/1000)+'s to review':'Ready for review'}</small><p>{t.text}</p>{p!==4&&live&&reason(t)&&<small role="status">{reason(t)} {contacts.some(c=>c.phone===t.phone)&&<button onClick={()=>{pick(t.phone);go(4);detail(true)}}>Chat details</button>}</small>}</div>
-    <button onClick={()=>cancel(t)}>Cancel</button>
+    <button disabled={sending} onClick={()=>cancel(t)}>Cancel</button>
     {live&&!t.simulation&&cloud.token&&!t.file&&!t.photo&&!t.phone.includes('/')&&<button disabled={!!reason(t)||!live||failed||sending||t.due>now} onClick={()=>deliver(t,true)}>Review Cloud send</button>}
     {t.simulation?(live?<span className="amber">Simulation only</span>:<button disabled={changing} onClick={()=>simulate([t])}>Simulate send</button>):!live?<span className="amber">Live draft · paused</span>:autoPending(t)||t.guided?null:t.due>now?<button onClick={()=>patch({queue:d.queue.map(x=>x===t?{...x,due:Date.now()}:x)})}>Review now</button>:<button className="dark" disabled={!!reason(t)||!live||sending||failed} onClick={()=>deliver(t)}>Review & send</button>}
   </div>):<p>Nothing waiting for review.</p>
@@ -505,6 +505,14 @@ export default function App(){
     }
     return ()=>timers.forEach(clearTimeout)
   },[aiAllowed,d.messages,d.model,d.base,d.contacts,d.queue,key,live,savedKey,d.numbers])
+  const jobs=d.jobs.length?d.jobs.map((j,i)=><CampaignRow key={j.id||i} j={j} d={d} locked={sending||changing} update={set} outbox={()=>go(18)} edit={()=>{
+    if(j.planned===undefined)campaign(i)
+    else{
+      edit({...j,planned:undefined,id:undefined,legacy:false,queued:false,paused:false,when:'',repeat:'Once',name:j.name+' (copy)'})
+      index(-1);go(9)
+    }
+    document.querySelector('#nx main')?.scrollTo(0,0)
+  }}/>):<p>No campaigns yet.</p>
   if(!d.accepted)return <div id="nx" className="welcome"><section>
     <div className="intro"><h2><Layers color="#0753aa"/> NX Agent {bridge?.phone?'Phone':'Desktop'}</h2><div><b className="flag">Safety note</b><h1>Before you start</h1><p>Review these settings before connecting your business number.</p></div>
     <div><strong>Included protections</strong>{['Review before sending','Daily attempt limit','Sending hours','Opt-out list'].map(s=><p key={s}><Check size={16} color="#007958"/> {s}</p>)}</div></div>
@@ -538,9 +546,8 @@ export default function App(){
     {p===1&&editingAccount&&<Editor key={editingAccount.id} n={editingAccount} profiles={d.profiles} save={delta=>{changeNumber(editingAccount.id,delta);back()}} cancel={back}/>}
     {p===1&&!editingAccount&&<><article><h2>Linked accounts<button onClick={()=>patch({numbers:[...d.numbers,newAccount(crypto.randomUUID(),'Number '+(d.numbers.length+1))]})}>Add number</button></h2>
     <p>{bridge?'Open ⋮ to change the logo, name, knowledge or reply settings for a number.':'Open with the updated Electron launcher to link a number.'}</p></article>{numbers()}</>}
-    {p===7&&<article><h2>Contacts · {contacts.length}</h2><p>Import CSV or .xlsx with name in column A and phone in column B of the first sheet. Use text cells with country codes.</p><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);add([[String(f.get('name')),String(f.get('phone'))]]);e.currentTarget.reset()}}><input required name="name" placeholder="Full name"/><input required name="phone" placeholder="Phone with country code"/><button className="dark">Add contact</button></form>
-      <input placeholder="Search contacts" value={query} onChange={e=>filter(e.target.value)}/>
-      {shown.map(c=><div key={c.phone} className="line"><button onClick={()=>open(c)}>{c.name}</button><span>{c.phone}</span><span>{c.stage}</span><button onClick={()=>open(c)}>Open chat</button>{c.consent&&!c.phone.includes('/')&&<button onClick={async()=>{try{notice(c.name+((await bridge?.check({sender,phone:c.phone}))?' · WhatsApp account found':' · No match'))}catch(e){notice(String(e))}}}>Check number</button>}</div>)}</article>}
+    {p===7&&<article><h2>Contacts · {contacts.filter(c=>!c.archived).length}</h2><p>Import CSV or .xlsx with name in column A and phone in column B of the first sheet. Use text cells with country codes.</p><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);add([[String(f.get('name')),String(f.get('phone'))]]);e.currentTarget.reset()}}><input required name="name" placeholder="Full name"/><input required name="phone" placeholder="Phone with country code"/><button className="dark">Add contact</button></form>
+      <Directory d={d} locked={sending||changing} update={set} open={open} check={async c=>{try{notice(c.name+((await bridge?.check({sender,phone:c.phone}))?' · WhatsApp account found':' · No match'))}catch(e){notice(String(e))}}}/></article>}
     {p===5&&<section className="cards">{stages.map(stage=><article key={stage}><h2>{stage}</h2>{contacts.filter(c=>c.stage===stage).map(c=><button className="line" key={c.phone} onClick={()=>open(c)}>{c.name}</button>)}</article>)}</section>}
     {p===4&&<section className={'inbox4 '+(active&&phone?'reading':'listing')}>
      <section className="roster"><h2>{backButton}Chats<button onClick={()=>go(7)}>New chat</button></h2>
@@ -594,19 +601,19 @@ export default function App(){
     {p===21&&<article><h2>Automatic price reminder</h2><p>Hours after a price enquiry, for consenting contacts. Zero disables new reminders. A new reply clears the pending reminder.</p>
     <input type="number" min="0" max="720" value={d.followHours||0} onChange={e=>patch({followHours:Math.max(0,Math.min(720,+e.target.value))})}/><textarea value={d.followText||''} aria-label="Follow-up message" placeholder="Would you like help choosing an option?" onChange={e=>patch({followText:e.target.value})}/></article>}
     {p===14&&<Studio d={d} patch={patch}/>}
-    {p===9&&<><article><h2>{idx<0?'New campaign':'Edit campaign'}</h2><form onSubmit={e=>{e.preventDefault();if(idx>=0&&live===!!job.simulation&&!confirm('Save a separate campaign for this mode? The original campaign will remain unchanged.'))return;const copy=idx>=0&&live===!!job.simulation;const saved={...job,simulation:!live,id:copy?id():job.id||id(),queued:false};patch({jobs:idx<0||copy?[...d.jobs,saved]:d.jobs.map((x,i)=>i===idx?saved:x),queue:d.queue.filter(t=>t.job!==saved.id)});campaign();notice('Saved. Set a date to queue for review automatically.')}}>
+    {p===9&&<><article><h2>{idx<0?'New campaign':'Edit campaign'}</h2><form onSubmit={e=>{e.preventDefault();if(idx>=0&&live===!!job.simulation&&!confirm('Save a separate campaign for this mode? The original campaign will remain unchanged.'))return;if(idx>=0&&d.jobs[idx]?.planned!==undefined)return notice('This campaign has already queued. Use Copy as draft to start another.')
+    const copy=idx>=0&&live===!!job.simulation;const saved={...job,simulation:!live,id:copy?id():job.id||id(),queued:false};patch({jobs:idx<0||copy?[...d.jobs,saved]:d.jobs.map((x,i)=>i===idx?saved:x),queue:d.queue.filter(t=>t.job!==saved.id)});campaign();notice('Saved. Set a date to queue for review automatically.')}}>
     <input required placeholder="Campaign name" value={job.name} onChange={e=>edit({...job,name:e.target.value})}/>
-    <select aria-label="Audience" value={job.group} onChange={e=>edit({...job,group:e.target.value})}>{['All',...stages,...new Set(contacts.filter(c=>c.list).map(c=>'List · '+c.list))].map(s=><option key={s}>{s}</option>)}</select>
+    <select aria-label="Audience" value={job.group} onChange={e=>edit({...job,group:e.target.value,excluded:[]})}>{[...new Set(['All',...stages,...contacts.filter(c=>c.list).map(c=>'List · '+c.list),...labels(d).map(t=>'Label · '+t),job.group])].map(s=><option key={s}>{s}</option>)}</select>
     <input aria-label="Optional review date" type="datetime-local" value={job.when} onChange={e=>edit({...job,when:e.target.value})}/>
     <textarea required placeholder="Hi {name}, …" value={job.text} onChange={e=>edit({...job,text:e.target.value})}/>
     <select value={job.repeat||'Once'} onChange={e=>edit({...job,repeat:e.target.value})}><option>Once</option><option>Daily</option><option>Weekly</option></select>
     <input type="file" accept=".jpg,.jpeg,.webp,.png,.mp4,.txt,.pdf" onChange={async e=>{const file=await fileData(e.target.files?.[0]);edit(old=>({...old,file,photo:undefined}))}}/>
     {(job.file||job.photo)&&<button type="button" onClick={()=>edit({...job,file:undefined,photo:undefined})}>Remove {job.file?.name||'photo'}</button>}
     <button type="button" onClick={()=>{const dt=new Date();edit({...job,when:new Date(+dt-dt.getTimezoneOffset()*60000).toISOString().slice(0,16)})}}>Set time to now</button>
-    <button className="dark">{live?'Save live draft':'Save simulation'}</button></form>
-    <p>Use {'{name}'} and {'{Hello|Hi}'} for variations. Queue spacing in seconds applies across campaigns.</p><input type="number" min="0" value={d.pace||0} onChange={e=>patch({pace:Math.max(0,Number(e.target.value))})}/>
-    <p>Preview · {audience(d,job).length} consenting contacts · queues for review</p>
-    {audience(d,job).slice(0,3).map(c=><p key={c.phone}>{c.name} — {personalize(job.text,c)}</p>)}</article><article><h2>Saved campaigns</h2>{jobs}</article></>}
+    <button disabled={sending||changing} className="dark">{live?'Save live draft':'Save simulation'}</button></form>
+    <p>Use {'{name}'} and {'{Hello|Hi}'} for variations. Queue spacing applies across campaigns.</p><strong>Seconds between messages</strong><input aria-label="Seconds between messages" type="number" min="0" value={d.pace||0} onChange={e=>patch({pace:Math.max(0,Number(e.target.value))})}/>
+    <Preview d={d} j={job} edit={edit}/></article><article><h2>Saved campaigns</h2>{jobs}</article></>}
     {(p===12)&&<article><h2>Campaign review calendar<button onClick={()=>campaign()}>New schedule</button></h2><p>Due campaigns enter the Outbox when NX is open. Review individual drafts or approve a batch in Outbox.</p>{schedules}</article>}
     {p===13&&<article><h2>Keyword rules</h2><p>First matching rule creates a draft in the Outbox. Use {'{name}'} for the contact name.</p>
       <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget),word=String(f.get('word')).trim(),reply=String(f.get('reply')).trim();if(word&&reply){patch({rules:[...d.rules,{word,reply,on:true}]});e.currentTarget.reset()}}}><input required name="word" placeholder="Keyword"/><input required name="reply" placeholder="Reply"/><button className="dark">Add rule</button></form>

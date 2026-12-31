@@ -195,6 +195,7 @@ handler('nx:send',async (taskId,cloud,automatic=false)=>{
    }
    if(task.source==='Guide'&&!automatic)throw Error('Start Live auto-reply and wait for a new incoming message.')
    if(automatic&&(cloud||!permits.check(db,task)))throw Error('Automatic permission expired or draft no longer eligible')
+   if(task.job&&(c.archived||db.jobs.find(j=>j.id===task.job)?.excluded?.includes(identity)))throw Error('Removed from this campaign')
    if(task.job&&db.jobs.find(j=>j.id===task.job)?.paused)throw Error('Campaign paused')
    const [sender,jid]=task.phone.includes('/')?task.phone.split('/'):[db.sender||db.numbers[0].id,task.phone+'@s.whatsapp.net']
    if(!/^([0-9]+@(s\.whatsapp\.net|lid)|[0-9-]+@g\.us)$/.test(jid))throw Error('Invalid address')

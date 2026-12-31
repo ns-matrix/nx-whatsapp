@@ -1,0 +1,33 @@
+const assert=require('node:assert/strict')
+async function run(){
+ const {defaults,schedule,simulateTasks,scopeDrafts,progress,trackExisting,archiveContacts,excludeRecipients,receive,audience}=await import('./frontend/src/business.ts')
+ const j={id:'sale',group:'Label · Family',when:'2026-01-01T10:00',name:'Happy New Year',text:'Hi {name}',repeat:'Daily',simulation:true}
+ const contacts=['A','B','C','D','E'].map((name,i)=>({name,phone:'91910000000'+i,consent:i!==4,tags:i===3?[]:['Family','Friends']}))
+ const base={...defaults,contacts,jobs:[j],rules:[],messages:[],numbers:[]}
+ assert.equal(audience(base,j).length,3)
+ const now=Date.parse(j.when)
+ let db=scopeDrafts(base,schedule(base,now,false),false)
+ const counts=()=>{const {done,left,removed,percent}=progress(db,db.jobs[0]);return [done,left,removed,percent]}
+ assert.deepEqual(counts(),[0,3,0,0])
+ db=simulateTasks(db,[db.queue[0].id])
+ assert.deepEqual(counts(),[1,2,0,33])
+ db=excludeRecipients(db,j.id,[contacts[1].phone])
+ assert.deepEqual(counts(),[1,1,1,50])
+ assert.equal(db.contacts.length,5)
+ db=archiveContacts(db,[contacts[2].phone],true)
+ assert.deepEqual(counts(),[1,0,2,100])
+ assert.equal(db.messages.length,1)
+ db=archiveContacts(db,[contacts[2].phone],false)
+ assert.equal(db.queue.length,0)
+ db=schedule(db,now+86400000,false)
+ assert(!db.queue.some(x=>x.phone===contacts[1].phone))
+ assert.deepEqual(counts(),[1,2,2,33])
+ db=receive(db,contacts[2],'STOP','optout')
+ assert.deepEqual(counts(),[1,1,3,50])
+ const old=trackExisting({...base,queue:db.queue})
+ assert(old.jobs[0].legacy&&old.jobs[0].planned===1)
+ const live=progress({...base,queue:[{job:j.id,problem:'failed'}],messages:[{campaignId:j.id,out:true,receipt:4},{campaignId:'other',out:true}]},j)
+ assert.deepEqual([live.done,live.left,live.delivered,live.read,live.issues],[1,1,1,1,1])
+ console.log('PASS labels, consent, progress, receipts, archive, restore, exclusions, repeat, STOP and legacy queue')
+}
+run().catch(e=>{console.error(e);process.exitCode=1})
