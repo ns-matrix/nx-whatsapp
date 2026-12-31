@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('nxDesktop',{
   graph:req=>ipcRenderer.invoke('nx:graph',req),
   mcp:()=>ipcRenderer.invoke('nx:mcp'),
   connect:id=>ipcRenderer.invoke('nx:connect',id),
+  remove:id=>ipcRenderer.invoke('nx:remove',id),
   stop:id=>ipcRenderer.invoke('nx:stop',id),
   state:()=>ipcRenderer.invoke('nx:state'),
   models:req=>ipcRenderer.invoke('nx:models',req),

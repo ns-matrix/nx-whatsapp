@@ -39,5 +39,5 @@ server.listen(0,'127.0.0.1',async()=>{
    assert.match(await call('send',['test'],400),/Simulation/)
    console.log('Phone assets, access, saves, Live confirmations and Simulation reset passed')
  }catch(e){console.error(e);process.exitCode=1}
- finally{server.close();fs.rmSync(dir,{recursive:true,force:true})}
+ finally{server.close(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5}))}
 })

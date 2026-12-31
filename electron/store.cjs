@@ -4,7 +4,7 @@ module.exports=function(file){
  db.exec("CREATE TABLE IF NOT EXISTS workspace(id INTEGER PRIMARY KEY, content TEXT);CREATE TABLE IF NOT EXISTS dispatch(id TEXT PRIMARY KEY, time INTEGER, state TEXT, sender TEXT);")
  db.exec("CREATE TABLE IF NOT EXISTS snapshots(id INTEGER PRIMARY KEY,created INTEGER,content TEXT);CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY,phone TEXT,body TEXT,created INTEGER)")
  const read=()=>db.prepare('SELECT content FROM workspace WHERE id=1').get()?.content
- return {read,health(){
+ return {read,close(){db.close()},health(){
   const day=new Date();day.setHours(0,0,0,0)
   const rows=db.prepare("SELECT sender,count(*) attempts,sum(state='sent') sent,sum(state!='sent') failed FROM dispatch WHERE time>=? GROUP BY sender").all(+day)
   return Object.fromEntries(rows.map(row=>[row.sender,row]))

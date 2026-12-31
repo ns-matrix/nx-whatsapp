@@ -2,9 +2,10 @@ export type Step={id:string,x:number,y:number,text:string,options:{key:string,to
 export type Script={id:string,name:string,trigger:string,enabled:boolean,steps:Step[]}
 export type Profile={id:string,name:string,instructions:string,model:string}
 export type Attachment={name:string,type:string,data:string}
-export type Features={provider?:string,mcpDrafts?:boolean,scripts?:Script[],profiles?:Profile[],labels?:string[],snippets?:{title:string,body:string}[],staff?:string[],followHours?:number,followText?:string,sourceURL?:string,pace?:number}
+export type WebPage={url:string,text:string}
+export type Features={webPages?:WebPage[],provider?:string,mcpDrafts?:boolean,scripts?:Script[],profiles?:Profile[],labels?:string[],snippets?:{title:string,body:string}[],staff?:string[],followHours?:number,followText?:string,sourceURL?:string,pace?:number}
 export const paused=(c:Contact,now=Date.now())=>!!c.human||(c.pauseUntil||0)>now
-export const profile=(d:DB,c:Contact)=>d.profiles?.find(x=>x.id===c.profile)
+export const profile=(d:DB,c:Contact)=>d.profiles?.find(x=>x.id===(c.profile||d.numbers?.find(n=>c.phone.startsWith(n.id+'/'))?.profile))
 export function nextStep(flow:Script,step:string|undefined,input:string){
  const current=flow.steps.find(s=>s.id===step)
  if(!current)return flow.steps[0]
@@ -22,7 +23,7 @@ export type Ticket={id:string,kind:string,phone:string,title:string,amount:numbe
 export type Card={id:string,channel:string,title:string,body:string,when:string,done:boolean}
 export type Task={simulation?:boolean,ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
 export type Flow={word:string,reply:string,stage:string,hand:boolean,on:boolean}
-export type DB=Features & {voiceModel?:string,mcp?:boolean,sender?:string,numbers:{name:string,id:string,reconnect?:boolean}[],contacts:Contact[],messages:Msg[],jobs:Job[],rules:{word:string,reply:string,on:boolean}[],base:string,model:string,
+export type DB=Features & {voiceModel?:string,mcp?:boolean,sender?:string,numbers:{name:string,id:string,reconnect?:boolean,profile?:string,aiOff?:boolean}[],contacts:Contact[],messages:Msg[],jobs:Job[],rules:{word:string,reply:string,on:boolean}[],base:string,model:string,
   accepted:boolean,info:string,agent:string,limit:number,start:number,end:number,delay:number,products:Item[],tickets:Ticket[],cards:Card[],queue:Task[],blocked:string[],flows:Flow[],audit:string[],autoAI:boolean}
 export const defaults={accepted:false,info:'',agent:'Reply in the customer’s language. Ask for missing information. Never invent prices.',limit:20,start:9,end:19,delay:15,products:[],tickets:[],cards:[],queue:[],blocked:[],flows:[],audit:[],autoAI:false}
 export const id=()=>crypto.randomUUID()
@@ -107,8 +108,26 @@ export function csv(text:string){
  }
  return lines
 }
+export function websiteFacts(pages:WebPage[],question:string){
+ const terms=new Set(question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[])
+ const snippets=pages.flatMap(({url,text})=>(text.match(/[\s\S]{1,800}/g)||[]).map((excerpt,i)=>{
+   const lower=excerpt.toLowerCase()
+   return {url,excerpt,rank:[...terms].filter(t=>lower.includes(t)).length*100-i}
+ }))
+ return snippets.sort((a,b)=>b.rank-a.rank).slice(0,5).map(({url,excerpt})=>({url,excerpt}))
+}
+export function withoutNumber(d:DB,id:string,nextId:string):DB{
+ const left=d.numbers.filter(n=>n.id!==id)
+ if(!left.length)left.push({id:nextId,name:'Number 1'})
+ const owns=(s:string)=>s.startsWith(id+'/')
+ const defaultRemoved=(d.sender||d.numbers[0]?.id)===id
+ return {...d,numbers:left,sender:defaultRemoved?left[0].id:d.sender,
+  queue:d.queue.filter(t=>!owns(t.phone)&&!(defaultRemoved&&!t.phone.includes('/'))),
+  jobs:defaultRemoved?d.jobs.map(j=>({...j,paused:true})):d.jobs,
+  contacts:d.contacts.map(c=>owns(c.phone)?{...c,human:true,consent:false}:c)}
+}
 export function context(d:DB,c:Contact,live=false){
- return JSON.stringify({instructions:profile(d,c)?.instructions||d.agent,business:d.info,catalog:d.products.map(({name,price})=>({name,price})),history:d.messages.filter(m=>m.phone===c.phone&&(live?(m.live||(!m.out&&!!m.uid)):true)).slice(-10).map(m=>[m.out?'agent':'customer',m.text,m.analysis||''])})
+ return JSON.stringify({instructions:profile(d,c)?.instructions||d.agent,business:d.info,website:websiteFacts(d.webPages||[],d.messages.filter(m=>m.phone===c.phone&&!m.out&&(m.uid||!live)).slice(-2).map(m=>m.text).join(' ')),catalog:d.products.map(({name,price})=>({name,price})),history:d.messages.filter(m=>m.phone===c.phone&&(live?(m.live||(!m.out&&!!m.uid)):true)).slice(-10).map(m=>[m.out?'agent':'customer',m.text,m.analysis||''])})
 }
 
 export function scopeDrafts(old:DB,next:DB,live:boolean):DB{

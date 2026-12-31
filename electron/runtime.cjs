@@ -5,15 +5,15 @@ const handlers=new Map()
 function handler(name,fn){handlers.set(name,fn)}
 const media=new Map()
 const permits=require('./permissions.cjs')()
-const connections=new Map()
+const connections=new Map(),removing=new Set()
 function stop(id){
   const c=connections.get(id)
   connections.delete(id)
-  c?.socket?.end(undefined)
+  c?.socket?.end?.(undefined)
   notify({id,status:'Disconnected'})
 }
 async function connect(id){
-  if(typeof id!=='string'||!/^[a-z0-9-]{1,50}$/i.test(id)||connections.has(id))return
+  if(typeof id!=='string'||!/^[a-z0-9-]{1,50}$/i.test(id)||connections.has(id)||removing.has(id))return
   const entry={}
   connections.set(id,entry)
   const current=()=>connections.get(id)===entry
@@ -21,10 +21,10 @@ async function connect(id){
   status('Connecting')
   try{
     const wa=await loadWA()
-    const {state,saveCreds}=await wa.useMultiFileAuthState(path.join(directory,'nx-sessions',id))
+    const {state,saveCreds}=await (entry.opening=wa.useMultiFileAuthState(path.join(directory,'nx-sessions',id)))
     if(!current())return
     const socket=entry.socket=wa.default({auth:state,logger:load('pino')({level:'silent'}),markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false})
-    socket.ev.on('creds.update',()=>{entry.saved=saveCreds().catch(()=>{status('Session save failed')})})
+    socket.ev.on('creds.update',()=>{if(!current()||removing.has(id))return;entry.saved=Promise.resolve(entry.saved).then(saveCreds).catch(()=>{status('Session save failed')})})
     socket.ev.on('connection.update',async ({connection,qr,lastDisconnect})=>{
       if(!current())return
       if(qr){
@@ -45,7 +45,7 @@ async function connect(id){
       if(current())for(const {key,update} of updates)if(key.fromMe&&update.status>=3)notify({id,receipt:update.status,uid:id+':'+key.id})
     })
     socket.ev.on('messages.upsert',({type,messages})=>{
-      if(!current()||type!=='notify')return
+      if(!current()||removing.has(id)||type!=='notify')return
       for(const m of messages){
         const jid=m.key.remoteJid||''
         if(m.key.fromMe||!/@(s.whatsapp.net|lid)$/.test(jid)||!m.key.id)continue
@@ -66,7 +66,7 @@ async function connect(id){
         if(body)notify({id,jid,body,name:m.pushName||jid.split('@')[0],uid,attachment})
       }
     })
-  }catch(e){status('Connection failed: '+e.message);connections.delete(id)}
+  }catch(e){if(current()){status('Connection failed: '+e.message);connections.delete(id)}}
 }
 let live=false,sending=false,restoring=false
 
@@ -97,7 +97,7 @@ handler('nx:live',async enabled=>{
  const request=++revision
  live=false
  permits.reset()
- if(enabled===true&&data().accepted){
+ if(enabled===true&&!removing.size&&data().accepted){
   const answer=await confirm({type:'warning',message:'Switch to Live mode? Real WhatsApp sends and Meta publishing will be available.',detail:'Only reach people who have agreed. Replies start in review mode. Auto-reply can be enabled in Settings.',buttons:['Stay in Simulation','Enable Live'],defaultId:0,cancelId:0})
   if(request===revision)live=answer.response===1
  }
@@ -166,6 +166,8 @@ handler('nx:send',async (taskId,cloud,automatic=false)=>{
    if(!/^([0-9]+@(s\.whatsapp\.net|lid)|[0-9-]+@g\.us)$/.test(jid))throw Error('Invalid address')
    const conn=connections.get(sender)
    if(cloud&&(task.phone.includes('/')||task.photo||task.file))throw Error('Cloud API requires a numeric contact and text only')
+   if(automatic&&task.source==='AI'&&db.numbers.find(n=>n.id===sender)?.aiOff)throw Error('AI disabled for this sender')
+   if(!cloud&&(!db.numbers.some(n=>n.id===sender)||removing.has(sender)))throw Error('Sender removed or unavailable')
    if(!cloud&&conn?.info.status!=='Connected')throw Error('Connect the selected number')
    return {task,sender,jid,conn,db}
   }
@@ -174,8 +176,8 @@ handler('nx:send',async (taskId,cloud,automatic=false)=>{
   if(!result.response)return null
   const checked=verify()
   if(checked.sender!==sender||JSON.stringify(task)!==JSON.stringify(checked.task))throw Error('Draft changed. Review again.')
-  if(automatic)permits.consume(task)
   store.reserve(taskId,cloud?'Cloud':sender,checked.db)
+  if(automatic)permits.consume(task)
   try{
    const payload=require('./payload.cjs')(task)
    const res=cloud?await api.cloud(cloud,task.phone,task.text):await checked.conn.socket.sendMessage(jid,payload)
@@ -220,9 +222,31 @@ handler('nx:media',async ({uid,base,model,key})=>{
 })
 handler('nx:connect',connect)
 handler('nx:stop',stop)
+handler('nx:remove',async id=>{
+ if(live||sending||removing.size)throw Error('Switch to Simulation and finish pending sends before removing a number.')
+ if(typeof id!=='string'||!/^[a-z0-9-]{1,50}$/i.test(id)||!data().numbers.some(n=>n.id===id))throw Error('Unknown sender')
+ removing.add(id)
+ try{
+   const c=connections.get(id)
+   let loggedOut=false
+   if(c?.info?.status==='Connected'&&c.socket?.logout){
+     let timer
+     try{
+       await Promise.race([c.socket.logout(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Logout timed out')),8000)})])
+       loggedOut=true
+     }catch{}finally{clearTimeout(timer)}
+   }
+   stop(id)
+   await c?.opening?.catch(()=>{})
+   await c?.saved
+   for(const uid of media.keys())if(uid.startsWith(id+':'))media.delete(uid)
+   await require('node:fs/promises').rm(path.join(directory,'nx-sessions',id),{force:true,recursive:true,maxRetries:5})
+   return {loggedOut}
+ }finally{removing.delete(id)}
+})
 handler('nx:state',()=>[...connections.values()].map(c=>c.info))
 const provider=require('./provider.cjs')
 handler('nx:models',provider.models)
 handler('nx:draft',provider.draft)
-return {handlers,reset(){revision++;live=false;permits.reset()}}
+return {handlers,close(){for(const id of connections.keys())stop(id);store.close()},reset(){revision++;live=false;permits.reset()}}
 }

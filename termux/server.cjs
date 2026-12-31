@@ -57,7 +57,7 @@ function create(directory){
    json(200,value)
   }catch(e){json(400,String(e.message||'Request failed').slice(0,500))}
  })
- server.on('close',()=>{clearInterval(timer);reset()})
+ server.on('close',()=>{clearInterval(timer);reset();runtime.close()})
  return {server,token}
 }
 module.exports=create

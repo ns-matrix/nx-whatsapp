@@ -2,10 +2,11 @@ const assert=require('node:assert/strict')
 const {EventEmitter}=require('node:events')
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'nx-replies-'))
+let runtime
 async function test(){
  const ev=new EventEmitter(),sent=[],dialogs=[]
  const socket={ev,sendMessage:async(...args)=>{sent.push(args);return {key:{id:'sent'}}}}
- const runtime=require('./electron/runtime.cjs')({
+ runtime=require('./electron/runtime.cjs')({
    directory,notify:()=>{},confirm:async o=>{dialogs.push(o.message);return {response:1}},
    load:()=>()=>({}),loadWA:async()=>({useMultiFileAuthState:async()=>({}),default:()=>socket})
  })
@@ -51,4 +52,4 @@ async function test(){
  await assert.rejects(send(),/Simulation/)
  console.log('PASS Live replies, stale drafts, consent, handover, pause, STOP, review, single auto-send and reset')
 }
-test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>fs.rmSync(directory,{force:true,recursive:true}))
+test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{runtime?.close();fs.rmSync(directory,{force:true,recursive:true,maxRetries:5,retryDelay:120})})
