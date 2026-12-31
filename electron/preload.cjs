@@ -1,5 +1,6 @@
 const {contextBridge,ipcRenderer}=require('electron')
 contextBridge.exposeInMainWorld('nxDesktop',{
+  ...(process.platform==='win32'?{credential:req=>ipcRenderer.invoke('nx:key',req)}:{}),
   page:url=>ipcRenderer.invoke('nx:page',url),
   backup:()=>ipcRenderer.invoke('nx:backup'),
   backups:()=>ipcRenderer.invoke('nx:backups'),

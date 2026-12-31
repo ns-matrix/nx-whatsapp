@@ -22,7 +22,7 @@ export type Ticket={id:string,kind:string,phone:string,title:string,amount:numbe
 export type Card={id:string,channel:string,title:string,body:string,when:string,done:boolean}
 export type Task={simulation?:boolean,ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
 export type Flow={word:string,reply:string,stage:string,hand:boolean,on:boolean}
-export type DB=Features & {voiceModel?:string,mcp?:boolean,sender?:string,numbers:{name:string,id:string}[],contacts:Contact[],messages:Msg[],jobs:Job[],rules:{word:string,reply:string,on:boolean}[],base:string,model:string,
+export type DB=Features & {voiceModel?:string,mcp?:boolean,sender?:string,numbers:{name:string,id:string,reconnect?:boolean}[],contacts:Contact[],messages:Msg[],jobs:Job[],rules:{word:string,reply:string,on:boolean}[],base:string,model:string,
   accepted:boolean,info:string,agent:string,limit:number,start:number,end:number,delay:number,products:Item[],tickets:Ticket[],cards:Card[],queue:Task[],blocked:string[],flows:Flow[],audit:string[],autoAI:boolean}
 export const defaults={accepted:false,info:'',agent:'Reply in the customer’s language. Ask for missing information. Never invent prices.',limit:20,start:9,end:19,delay:15,products:[],tickets:[],cards:[],queue:[],blocked:[],flows:[],audit:[],autoAI:false}
 export const id=()=>crypto.randomUUID()

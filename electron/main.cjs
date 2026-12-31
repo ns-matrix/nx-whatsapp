@@ -1,4 +1,4 @@
-const {app,BrowserWindow,ipcMain,dialog}=require('electron')
+const {app,BrowserWindow,ipcMain,dialog,safeStorage}=require('electron')
 const path=require('node:path')
 const {pathToFileURL}=require('node:url')
 const origin=pathToFileURL(path.join(__dirname,'../frontend/nx-dist/index.html')).href
@@ -10,12 +10,16 @@ else app.whenReady().then(()=>{
     notify:data=>{if(win&&!win.isDestroyed()&&win.webContents.getURL()===origin)win.webContents.send('nx:event',data)},
     confirm:options=>dialog.showMessageBox(win,options)
   })
+  const vault=require('./vault.cjs')(app.getPath('userData'),safeStorage)
+  if(process.platform==='win32')runtime.handlers.set('nx:key',vault.manage)
   const allowed=event=>event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame&&event.senderFrame?.url===origin
   ipcMain.on('nx:read',event=>{event.returnValue=allowed(event)?runtime.handlers.get('nx:read')():null})
   for(const [name,fn] of runtime.handlers){
     if(name==='nx:read')continue
     ipcMain.handle(name,(event,...args)=>{
       if(!allowed(event))throw Error('Invalid window')
+      if(['nx:models','nx:draft','nx:media'].includes(name)&&args[0]?.saved==='1')
+        return vault.auth(args[0]).then(fn)
       return fn(...args)
     })
   }

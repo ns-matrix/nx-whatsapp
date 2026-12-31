@@ -24,6 +24,7 @@ module.exports=function(file){
   const current=JSON.parse(read())
   copy.blocked=[...new Set([...copy.blocked,...current.blocked])]
   copy.contacts=copy.contacts.map(c=>({...c,consent:false}))
+  if(copy.numbers)copy.numbers=copy.numbers.map(n=>({...n,reconnect:false}))
   copy.mcp=false;copy.mcpDrafts=false;copy.accepted=false
   copy.jobs=copy.jobs.map(j=>({...j,paused:true}))
   copy.queue=[]

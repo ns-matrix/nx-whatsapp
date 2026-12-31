@@ -9,9 +9,14 @@ function endpoint(base,path){
  url.pathname=(root||'/v1')+'/'+path
  return url
 }
+function normalizeKey(key){
+ const value=String(key||'').trim().replace(/^Bearer(?:\s+|$)/i,'').trim()
+ if(/\s/.test(value))throw Error('Remove spaces and line breaks from the API key.')
+ return value
+}
 async function request({base,key},path,body){
  const url=endpoint(base,path)
- const token=String(key||'').trim()
+ const token=normalizeKey(key)
  const headers={Accept:'application/json'}
  if(token)headers.Authorization='Bearer '+token
  if(body)headers['Content-Type']='application/json'
@@ -19,7 +24,7 @@ async function request({base,key},path,body){
  try{
   const response=await fetch(url,{method:body?'POST':'GET',headers,redirect:'error',signal,body:body?JSON.stringify(body):undefined})
   if(!response.ok){
-   const hint=({401:'Check your API key.',403:'Check key and model permissions.',404:path==='models'?'Model discovery unavailable. Enter a model ID manually.':'Check the base URL and model ID.',429:'Rate limited. Check quota and retry later.'})[response.status]
+   const hint=({401:token?'Check your API key. The provider rejected it. Verify the API URL and replace the key.':'No API key supplied. Enter your key in AI assistant.',403:'Check key and model permissions.',404:path==='models'?'Model discovery unavailable. Enter a model ID manually.':'Check the base URL and model ID.',429:'Rate limited. Check quota and retry later.'})[response.status]
    throw Error('Provider HTTP '+response.status+'. '+(hint||'Check the endpoint and provider status.'))
   }
   return await response.json()
@@ -44,4 +49,4 @@ async function draft(req){
  if(typeof text!=='string'||!text.trim())throw Error('No text returned. Check model support for Chat Completions.')
  return text
 }
-module.exports={endpoint,models,draft}
+module.exports={normalizeKey,endpoint,models,draft}

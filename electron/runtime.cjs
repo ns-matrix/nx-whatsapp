@@ -204,6 +204,7 @@ handler('nx:media',async ({uid,base,model,key})=>{
  let size=0
  for await(const chunk of stream){size+=chunk.length;if(size>8388608)throw Error('Attachment exceeds 8 MB');parts.push(chunk)}
  const bytes=Buffer.concat(parts)
+ key=provider.normalizeKey(key)
  const headers=key?{Authorization:'Bearer '+key}:{}
  let body
  if(item.audio){
