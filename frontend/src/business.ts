@@ -25,13 +25,13 @@ export function nextStep(flow:Script,step:string|undefined,input:string){
 export function choices(step:Step){
  return [step.text,...step.options.filter(x=>x.key!=='*').map(o=>'• '+o.key)].join('\n')
 }
-export type Contact={followAt?:number,guide?:GuideState,pauseUntil?:number,owner?:string,readAt?:number,profile?:string,cursor?:string,name:string,phone:string,notes:string,stage:string,consent?:boolean,human?:boolean,list?:string,created?:number}
-export type Msg={interested?:boolean,quiet?:boolean,silent?:boolean,guided?:boolean,intro?:boolean,simulation?:boolean,attachment?:string,analysis?:string,phone:string,text:string,time:number,out:boolean,auto?:boolean,uid?:string,live?:boolean,receipt?:number,sender?:string}
-export type Job={simulation?:boolean,file?:Attachment,name:string,text:string,when:string,group:string,paused:boolean,id?:string,repeat?:string,photo?:string,queued?:boolean}
+export type Contact={archived?:boolean,tags?:string[],followAt?:number,guide?:GuideState,pauseUntil?:number,owner?:string,readAt?:number,profile?:string,cursor?:string,name:string,phone:string,notes:string,stage:string,consent?:boolean,human?:boolean,list?:string,created?:number}
+export type Msg={campaignId?:string,interested?:boolean,quiet?:boolean,silent?:boolean,guided?:boolean,intro?:boolean,simulation?:boolean,attachment?:string,analysis?:string,phone:string,text:string,time:number,out:boolean,auto?:boolean,uid?:string,live?:boolean,receipt?:number,sender?:string}
+export type Job={planned?:number,legacy?:boolean,excluded?:string[],simulation?:boolean,file?:Attachment,name:string,text:string,when:string,group:string,paused:boolean,id?:string,repeat?:string,photo?:string,queued?:boolean}
 export type Item={account?:string,file?:Attachment,id:string,name:string,price:number,photo:string}
 export type Ticket={id:string,kind:string,phone:string,title:string,amount:number,when:string,state:string,time:number}
 export type Card={id:string,channel:string,title:string,body:string,when:string,done:boolean}
-export type Task={after?:string,productId?:string,guided?:boolean,simulation?:boolean,ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
+export type Task={problem?:string,after?:string,productId?:string,guided?:boolean,simulation?:boolean,ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
 export type Flow={word:string,reply:string,stage:string,hand:boolean,on:boolean}
 export type DB=Features & {voiceModel?:string,mcp?:boolean,sender?:string,numbers:Account[],contacts:Contact[],messages:Msg[],jobs:Job[],rules:{word:string,reply:string,on:boolean}[],base:string,model:string,
   accepted:boolean,info:string,agent:string,limit:number,start:number,end:number,delay:number,products:Item[],tickets:Ticket[],cards:Card[],queue:Task[],blocked:string[],flows:Flow[],audit:string[],autoAI:boolean}
@@ -102,11 +102,37 @@ export function receive(d:DB,c:Contact,text:string,uid?:string,attachment?:strin
  if(reply)next.queue.push({...makeTask(phone,personalize(reply,c),flow?'Flow':rule?'Rule':'Product',time+Math.max(5,d.delay)*1000,item?.file?undefined:item?.photo),file:item?.file,productId:item?.id,replyTo:uid})
  return next
 }
+export function trackExisting(d:DB):DB{
+ return {...d,jobs:d.jobs.map(j=>{
+   const count=d.queue.filter(t=>t.job&&t.job===j.id).length
+   return j.planned===undefined&&(count||j.queued)?{...j,planned:count,legacy:true}:j
+ })}
+}
+export function progress(d:DB,j:Job){
+ const pending=d.queue.filter(t=>!!j.id&&t.job===j.id)
+ const sent=d.messages.filter(m=>!!j.id&&m.campaignId===j.id&&m.out)
+ const done=sent.length,left=pending.length
+ const total=Math.max(done+left,j.planned||0)
+ const removed=total-done-left
+ return {pending,done,left,removed,total,percent:done+left?Math.floor(100*done/(done+left)):0,
+  issues:pending.filter(t=>t.problem).length,delivered:sent.filter(m=>(m.receipt||0)>=3).length,read:sent.filter(m=>(m.receipt||0)>=4).length}
+}
+export function excludeRecipients(d:DB,key:string,phones:string[]):DB{
+ const omit=new Set(phones.map(identity))
+ return {...d,jobs:d.jobs.map(j=>j.id===key?{...j,excluded:[...new Set([...(j.excluded||[]),...omit])]}:j),
+   queue:d.queue.filter(t=>t.job!==key||!omit.has(identity(t.phone)))}
+}
+export function archiveContacts(d:DB,phones:string[],archived:boolean):DB{
+ const selected=new Set(phones)
+ return {...d,contacts:d.contacts.map(c=>selected.has(c.phone)?{...c,archived}:c),
+  queue:archived?d.queue.filter(t=>!t.job||!selected.has(t.phone)):d.queue}
+}
 export function audience(d:DB,j:Job){
+ const excluded=new Set(j.excluded)
  const seen=new Set<string>()
  return d.contacts.filter(c=>{
   const key=identity(c.phone)
-  if(!c.consent||blocked(d,c.phone)||paused(c)||seen.has(key)||!(j.group==='All'||j.group===c.stage||j.group==='List · '+c.list))return false
+  if(c.archived||!c.consent||blocked(d,c.phone)||paused(c)||seen.has(key)||excluded.has(key)||!(j.group==='All'||j.group===c.stage||j.group==='List · '+c.list||c.tags?.some(tag=>j.group==='Label · '+tag)))return false
   seen.add(key);return true
  })
 }
@@ -118,15 +144,17 @@ export function schedule(d:DB,time=Date.now(),live?:boolean):DB{
    if(j.paused||j.queued||!j.when||!(Date.parse(j.when)<=time))return j
    changed=true
    const key=j.id||id()
+   const before=queue.length
    for(const [index,c] of audience(d,j).entries()){
      if(!queue.some(t=>t.job===key&&t.phone===c.phone))queue.push({...makeTask(c.phone,personalize(j.text,c),j.name,time+index*(d.pace||0)*1000,j.photo,key),file:j.file})
    }
+   const planned=(j.planned||0)+queue.length-before
    if(j.repeat==='Weekly'||j.repeat==='Daily'){
     const dt=new Date(j.when)
     do{dt.setDate(dt.getDate()+(j.repeat==='Weekly'?7:1))}while(dt.getTime()<=time)
-    return {...j,id:key,when:new Date(dt.getTime()-dt.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+    return {...j,id:key,planned,when:new Date(dt.getTime()-dt.getTimezoneOffset()*60000).toISOString().slice(0,16)}
    }
-   return {...j,id:key,queued:true}
+   return {...j,id:key,planned,queued:true}
  })
  return changed?{...d,queue,jobs}:d
 }
@@ -188,6 +216,6 @@ export function simulateTasks(d:DB,ids:string[]):DB{
  const selected=d.queue.filter(x=>wanted.has(x.id)&&x.simulation)
  if(!selected.length)return d
  const time=Date.now()
- const messages=selected.map(t=>({phone:t.phone,text:t.text||t.file?.name||'Attachment',time,out:true,live:false,simulation:true,auto:!!t.replyTo}))
+ const messages=selected.map(t=>({campaignId:t.job,phone:t.phone,text:t.text||t.file?.name||'Attachment',time,out:true,live:false,simulation:true,auto:!!t.replyTo}))
  return {...d,queue:d.queue.filter(t=>!selected.includes(t)),messages:[...d.messages,...messages]}
 }

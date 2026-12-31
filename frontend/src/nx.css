@@ -279,3 +279,22 @@ body,#root{margin:0!important;padding:0!important;max-width:none!important;overf
 #nx button:disabled{opacity:1;color:#586477;background:#edf0f5}
 #nx .modePicker button[aria-pressed=true]:disabled{color:var(--accent);background:var(--surface)}
 #nx .modePicker button:last-child[aria-pressed=true]:disabled{color:white;background:var(--danger)}
+#nx .campaignRow{padding:var(--s4) 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#nx .campaignRow:last-child{border-bottom:0;padding-bottom:0}
+#nx .jobTitle,#nx .contactFilters{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--s2)}
+#nx .jobTitle:first-child strong{font-size:1.0625rem}
+#nx .jobTitle:not(:first-child){margin:var(--s4) 0 var(--s2);font-variant-numeric:tabular-nums}
+#nx .jobTitle:not(:first-child) strong{color:var(--accent)}
+#nx .campaignRow progress{display:block;appearance:none;width:100%;height:10px;background:var(--active);border:none;border-radius:99px;overflow:hidden}
+#nx .campaignRow progress::-webkit-progress-bar{background:var(--active)}
+#nx .campaignRow progress::-webkit-progress-value{background:var(--accent);border-radius:99px}
+#nx .campaignRow progress:has(+small){accent-color:var(--accent)}
+#nx .tag{display:inline-block;background:var(--active);color:var(--accent);font-size:.875rem;font-weight:600;padding:4px 10px;border-radius:14px;margin:2px}
+#nx .recipientList summary{color:var(--accent);cursor:pointer;font-weight:600;padding:var(--s3) 0}
+#nx .recipientRows{max-height:45dvh;overflow:auto}
+#nx .contactFilters>*:is(input,select){flex:1 1 12rem}
+#nx .selectedTools{padding:var(--s3);background:var(--active);border-radius:var(--radius)}
+#nx :is(.directory,.recipientList) .line{flex-wrap:wrap;gap:var(--s2)}
+#nx :is(.directory,.recipientList) .grow{flex:1 1 9rem;overflow-wrap:anywhere}
+#nx .directory .line label{padding:0 8px;margin:0}
+#nx .campaignRow .tools{margin-bottom:0}

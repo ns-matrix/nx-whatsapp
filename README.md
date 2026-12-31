@@ -141,3 +141,10 @@ In **Products**, enter a name, price and audience. Add one image (JPEG, PNG or W
 ### UI regression checks
 
 Run npm test for the mocked delivery checks. To exercise the phone interface with isolated data, run node termux/build.cjs after installing the phone dependencies, then run python test-mobile.py with Python Playwright and Chromium installed. Set CHROME to your local Chromium executable if needed. The test intercepts browser requests, injects synthetic contacts and products in memory and never connects to WhatsApp.
+
+## Campaign progress and contact labels
+
+- In Contacts, select people, enter a label such as Family and choose Add label. A person can have multiple labels. To remove one, select those people, enter the existing label and choose Remove label. Labels do not grant consent.
+- Choose Campaigns → Audience → Label · Family. Expand Preview to search, exclude or restore individual recipients before saving. Eligibility is checked when the campaign queues. Label changes do not modify a batch that is already queued.
+- On the Dashboard or in Saved campaigns, expand Manage remaining to remove someone from this campaign and its future runs. Their contact and messages stay intact. Archive in Contacts instead to hide a contact and drop their pending campaign drafts across both modes. Restoring does not recreate those drafts. Archiving leaves ordinary chat automation unchanged. Use STOP or handover controls separately.
+- The percentage is accepted sends (or simulations) divided by completed plus remaining drafts. Removed recipients are separate. Failures stay in the remaining count until resolved or cancelled. Delivery and read counts depend on WhatsApp receipts. Repeating campaigns accumulate across runs. Legacy campaigns start tracking from the remaining queue because older messages lack a campaign ID. Copy as draft creates a new unscheduled campaign without resetting the old one.

@@ -7,7 +7,7 @@ assets=Path(__file__).parent/'termux/public'
 fixture="""
 const phone='flowers/10000@lid'
 let saved=JSON.stringify({accepted:true,numbers:[{name:'Bloom Studio',id:'flowers'},{name:'Karma Fire',id:'fire',kb:{info:'',agent:''}}],
- contacts:[{name:'Riya Desai',stage:'New',phone,notes:'',created:Date.now()}],
+ contacts:[{name:'Riya Desai',stage:'New',phone,notes:'',consent:true,created:Date.now()},{name:'Maya Patel',phone:'919000000001',consent:true,stage:'New',notes:''}],
  messages:[{phone,text:'Could I see the rose bouquet?',time:Date.now(),out:false}],
  products:[{id:'rose',name:'Rose bouquet',price:1250,photo:''}],
  jobs:[],rules:[],base:'',model:''})
@@ -77,6 +77,35 @@ with sync_playwright() as pw:
         test.click()
         page.locator('.connection.ok').wait_for()
         check('Provider')
+        navigate('Contacts')
+        page.on('dialog',lambda d:d.accept())
+        page.get_by_text('Select all (2)').click()
+        page.get_by_label('Label name').fill('Family')
+        page.get_by_role('button',name='Add label',exact=True).click()
+        assert page.locator('.directory .tag').count()==2
+        navigate('Campaigns')
+        page.get_by_label('Audience',exact=True).select_option(label='Label · Family')
+        page.get_by_placeholder('Campaign name').fill('Family wishes')
+        page.locator('form textarea').first.fill('Happy New Year, {name}!')
+        page.get_by_role('button',name='Exclude',exact=True).first.click()
+        page.get_by_text('1 eligible',exact=False).wait_for()
+        page.get_by_role('button',name='Restore',exact=True).click()
+        page.get_by_text('Set time to now').click()
+        page.get_by_text('Save simulation',exact=True).click()
+        page.get_by_text('0 simulated · 2 left').wait_for()
+        page.get_by_text('Manage remaining (2)').click()
+        check('Campaign queue')
+        page.locator('.campaignRow').get_by_role('button',name='Remove',exact=True).first.click()
+        page.get_by_text('0 simulated · 1 left').wait_for()
+        page.locator('.campaignRow').get_by_text('Open Outbox').click()
+        page.get_by_text('Simulate send',exact=True).click()
+        navigate('Campaigns')
+        page.get_by_text('1 simulated · 0 left').wait_for()
+        assert page.locator('progress').evaluate('bar=>bar.position')==1
+        navigate('Contacts')
+        page.get_by_label('Archive Maya Patel').click()
+        page.get_by_text('Archived (1)').click()
+        page.get_by_label('Restore Maya Patel').click()
         navigate('Chats')
         check('Chats')
         page.locator('.threadLink').first.click()
