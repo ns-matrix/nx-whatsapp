@@ -3,7 +3,7 @@ import {CheckCircle2,AlertCircle,LoaderCircle,Plug} from 'lucide-react'
 import type {DB} from './business'
 
 const providers:Record<string,string>={
- 'OpenAI compatible':'','OpenAI':'https://api.openai.com/v1','Ollama':'http://127.0.0.1:11434/v1','LM Studio':'http://127.0.0.1:1234/v1','Gemini':'https://generativelanguage.googleapis.com/v1beta/openai','Claude':'https://api.anthropic.com/v1','Grok':'https://api.x.ai/v1'
+ 'OpenAI compatible':'','Phone AI':'http://127.0.0.1:8081/v1','OpenAI':'https://api.openai.com/v1','Ollama':'http://127.0.0.1:11434/v1','LM Studio':'http://127.0.0.1:1234/v1','Gemini':'https://generativelanguage.googleapis.com/v1beta/openai','Claude':'https://api.anthropic.com/v1','Grok':'https://api.x.ai/v1'
 }
 export type Connection={type:string,msg:string}
 type Props={saved:boolean,models:string[],list:(ids:string[])=>void,status:Connection,setStatus:(x:Connection)=>void,checking:boolean,manage?:(action:string)=>Promise<void>,d:DB,update:(v:Partial<DB>)=>void,token:string,secret:(s:string)=>void,api?:{models:(v:Record<string,string>)=>Promise<string[]>,draft:(v:Record<string,string>)=>Promise<string>}}
@@ -36,7 +36,8 @@ export function Provider({d,update,token,secret,api,saved,models,list,status,set
   <h2><span><Plug size={19}/> AI connection</span><span className={status.type==='ok'?'green':'amber'}>{status.type==='ok'?'Verified':status.type==='error'?'Failed':'Unverified'}</span></h2>
   <p>Choose an OpenAI-compatible provider. Both modes can send AI requests.</p>
   <fieldset aria-busy={!!op||checking} disabled={!!op||checking}>
-   <div className="tools">{Object.entries(providers).map(([label,base])=><button key={label} aria-pressed={name===label} onClick={()=>{if(name!==label)edit({provider:label,base,model:''})}}>{label}</button>)}</div>
+   <div className="tools">{Object.entries(providers).map(([label,base])=><button key={label} aria-pressed={name===label} onClick={()=>{if(name!==label)edit({provider:label,base,model:label==='Phone AI'?'nx-phone':''})}}>{label}</button>)}</div>
+   {name==='Phone AI'&&<p>Run <code>bash termux/local-ai.sh</code> in a second Termux session on this phone. Leave the API key empty. Text only. Replies use shorter chat history and selected knowledge excerpts. Test in Simulation first.</p>}
    <div className="fields">
     <div><p>API base URL</p><input aria-label="API base URL" type="url" spellCheck={false} placeholder="https://provider.example/v1" value={d.base} onChange={e=>{const base=e.target.value.trim();if(/[?#]/.test(base)||base.includes('@')){setStatus({type:'error',msg:'Remove credentials, query strings and fragments from the URL.'});return}edit({provider:'OpenAI compatible',base})}}/></div>
     <div><p>API key · {saved?'saved on this PC':'session only'}</p><input aria-label="API key" type="password" autoComplete="off" placeholder={saved?'Using saved key · type to replace':'Optional for local servers'} value={token} onChange={e=>{secret(e.target.value);list([]);edit({})}}/></div>

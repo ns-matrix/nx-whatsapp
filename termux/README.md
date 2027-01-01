@@ -41,3 +41,22 @@ cd ~/nx-whatsapp && git pull --ff-only && bash termux/setup.sh && bash termux/st
 Open Knowledge and choose the number. Pick Only this number for private notes. Use ⋮ → Edit business notes or Edit reply instructions. Changes autosave while you type. Press Save knowledge and wait for the saved time before closing. If saving fails, keep the page open, copy your edits somewhere private and retry after fixing the connection or storage issue.
 
 The NX Agent 1.1 test APK installs alongside 1.0 because they have different signing keys. Local simulation records stay in the original app. Connect Termux opens the existing phone server workspace. Update this repository and restart the server first. Use one active client at a time.
+
+## Local text replies with Phone AI
+
+Run the normal NX phone service in one Termux session. In another, run from the project directory
+
+```sh
+bash termux/local-ai.sh
+```
+
+The standard model is Qwen2.5-1.5B-Instruct Q4_K_M (1.12 GB download). For less memory or a slower device, use `bash termux/local-ai.sh small` for the 0.5B model (491 MB). Run one at a time. Use Wi-Fi and leave extra space for the compiler, source and build. If llama-server is absent, the launcher builds the upstream llama.cpp server with one build worker. The first run can take time. Models are checked against their published SHA-256 hashes and cached in ~/.nx-local-ai.
+
+Wait for the server to listen, then select AI assistant → Phone AI → Test connection in the Termux web interface or connected APK. No key required. The model endpoint is http://127.0.0.1:8081/v1 with model ID nx-phone. Other apps on the same device may be able to access this local service. Never expose it on your LAN. Stop it with Ctrl+C.
+
+Try an AI draft in Simulation. Check responses in your own languages and verify pricing before enabling any automatic replies. Keep essential facts and instructions first. This preset limits history to four messages, includes excerpts of notes and web content, and selects up to five catalog entries. The model is text-only. Clear per-agent model overrides or set them to nx-phone. No automatic switch to cloud AI. WhatsApp and website imports still use the network.
+
+Upstream sources
+- https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
+- https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
+- https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF

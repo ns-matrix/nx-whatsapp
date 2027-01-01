@@ -12,11 +12,12 @@ let saved=JSON.stringify({accepted:true,numbers:[{name:'Bloom Studio',id:'flower
  products:[{id:'rose',name:'Rose bouquet',price:1250,photo:''}],
  jobs:[],rules:[],base:'',model:''})
 setTimeout(()=>{const s=document.createElement('script');s.src='/app.js';document.body.append(s)},0)
-window.nxDesktop={phone:true,health:async()=>({}),backups:async()=>[],models:async()=>[],read:()=>saved,write:async s=>{
+let writes=Promise.resolve()
+window.nxDesktop={phone:true,health:async()=>({}),backups:async()=>[],models:async()=>[],read:()=>saved,write:s=>writes=writes.catch(()=>{}).then(async()=>{
  if(window.delayWrite)await new Promise(r=>setTimeout(r,400))
  if(window.failWrite)throw Error('storage test')
  saved=s;window.persisted=JSON.parse(s)
-},listen:()=>()=>{},state:async()=>[],
+}),listen:()=>()=>{},state:async()=>[],
  draft:async()=>{await new Promise(r=>setTimeout(r,450));if(!window.ok)throw Error('Test unavailable');return 'OK'}}
 """
 def serve(route):
@@ -111,6 +112,10 @@ with sync_playwright() as pw:
         page.get_by_role('button',name='Save changes').click()
         page.locator('.catalogGrid article').last.get_by_text('Text only').wait_for()
         navigate('AI assistant')
+        page.get_by_role('button',name='Phone AI',exact=True).click()
+        assert page.get_by_label('API base URL').input_value()=='http://127.0.0.1:8081/v1'
+        assert page.get_by_label('Model ID').input_value()=='nx-phone'
+        check('Phone AI')
         page.get_by_label('API base URL').fill('https://example.invalid/v1')
         page.get_by_label('Model ID').fill('fixture')
         test=page.get_by_role('button',name='Test connection')

@@ -69,7 +69,7 @@ export function Sources({data,read,save,commit,status,saving}:{commit:()=>void,s
  function focus(field:HTMLTextAreaElement|null){
    if(menu.current)menu.current.open=false
    edit(true)
-   requestAnimationFrame(()=>{field?.focus();field?.scrollIntoView({block:'center'})})
+   field?.focus();requestAnimationFrame(()=>{if(document.activeElement===field)field?.scrollIntoView({block:'center'})})
  }
  const controls=<div className="kbSave">
    <button className="dark" disabled={saving||importing} onClick={()=>{edit(false);commit()}}>
