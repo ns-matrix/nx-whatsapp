@@ -329,3 +329,12 @@ body,#root{margin:0!important;padding:0!important;max-width:none!important;overf
 #nx .studio .node{max-height:162px;overflow:hidden}
 #nx .studio .inspector{margin:0;border:0;padding:14px}
 #nx .studio textarea{min-height:160px}
+
+#nx .nativeAI .line,#nx .nativeAI h2{flex-wrap:wrap;gap:12px}
+#nx .nativeAI .grow{min-width:min(100%,12rem)}
+#nx .nativeAI h2>span:first-child{display:flex;align-items:center;gap:8px}
+#nx .nativeAI progress{width:100%;accent-color:var(--accent)}
+#nx .nativeAI label{display:grid;align-items:start;margin:12px 0}
+#nx .nativeAI button{min-height:44px;white-space:normal}
+#nx .nativeAI small{display:block;margin:6px 0}
+#nx .nativeAI p{overflow-wrap:anywhere;white-space:pre-wrap}

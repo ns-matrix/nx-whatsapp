@@ -11,6 +11,8 @@ import java.io.*;
 public class MainActivity extends Activity {
     private LinearLayout root;
     private WebView web;
+    private LocalAI engine;
+    private LocalAI.Bridge aiBridge;
     private Button action;
     private TextView title;
     private ValueCallback<Uri[]> upload;
@@ -18,6 +20,7 @@ public class MainActivity extends Activity {
 
     public void onCreate(Bundle b) {
         super.onCreate(b);
+        engine=new LocalAI(this);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         if (Build.VERSION.SDK_INT >= 35) root.setOnApplyWindowInsetsListener((v,w)->{
@@ -60,6 +63,7 @@ public class MainActivity extends Activity {
     }
 
     private void dispose() {
+        if(aiBridge!=null){aiBridge.detach();aiBridge=null;}
         if(upload!=null){upload.onReceiveValue(null);upload=null;}
         if(web!=null){root.removeView(web);web.destroy();web=null;}
     }
@@ -76,6 +80,8 @@ public class MainActivity extends Activity {
               .setNegativeButton("Stay",null).setPositiveButton("Leave",(a,b)->open(LOCAL+"/index.html")).show();
         });
         web=new WebView(this);
+        aiBridge=engine.new Bridge();
+        web.addJavascriptInterface(aiBridge,"nxLocalAI");
         root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -89,7 +95,7 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
                 Uri u=r.getUrl();
                 if(u.toString().startsWith(origin+"/")){
-                    if(!offline)return null;
+                    if(!offline&& !u.getPath().matches("/(app[.]js|app[.]css|mobile[.]css)"))return null;
                     String path=u.getPath();
                     if(path.matches("/(index[.]html|app[.]js|app[.]css|mobile[.]css)")){
                         String type=path.endsWith("js")?"application/javascript":path.endsWith("css")?"text/css":"text/html";
@@ -121,5 +127,5 @@ public class MainActivity extends Activity {
         }
     }
     public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
-    protected void onDestroy(){dispose();super.onDestroy();}
+    protected void onDestroy(){dispose();engine.destroy();super.onDestroy();}
 }

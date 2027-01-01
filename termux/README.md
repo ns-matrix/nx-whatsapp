@@ -60,3 +60,9 @@ Upstream sources
 - https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
 - https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
 - https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF
+
+## Android 1.3 bundled model engine
+
+On ARM64 Android install NX Agent 1.3 and open AI assistant. Under On-device AI, choose Download & start and confirm. Use Test local reply to try a private prompt. Stop unloads the model. Start loads a previously downloaded model. The trash icon removes the model after confirmation. Model weights are private to the APK and are separate from Termux model files. No extra model server, API key, or terminal build is required. The APK uses a pinned llama.cpp engine and Qwen2.5 GGUF weights with SHA-256 verification.
+
+The standalone workspace supports local tests and AI drafts. For live WhatsApp use Connect Termux with your NX phone service. The APK displays its bundled interface with the phone service. Switch to AI assistant in that workspace and choose Use for replies if a model is already running. Live authorizations remain separate. Keep NX in the foreground. The same phone workspace opened outside the APK cannot use the native engine. Choose Phone AI for the separate Termux server if using a browser.

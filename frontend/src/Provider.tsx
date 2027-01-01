@@ -1,3 +1,4 @@
+import {device,deviceRoot,OnDevice} from './OnDevice'
 import {useState,useRef} from 'react'
 import {CheckCircle2,AlertCircle,LoaderCircle,Plug} from 'lucide-react'
 import type {DB} from './business'
@@ -32,12 +33,14 @@ export function Provider({d,update,token,secret,api,saved,models,list,status,set
   }catch(e){setStatus({type:'error',msg:String(e).replace(/^.*Error: /,'')})}
   finally{lock.current=false;pending('')}
  }
- return <article className="provider">
-  <h2><span><Plug size={19}/> AI connection</span><span className={status.type==='ok'?'green':'amber'}>{status.type==='ok'?'Verified':status.type==='error'?'Failed':'Unverified'}</span></h2>
-  <p>Choose an OpenAI-compatible provider. Both modes can send AI requests.</p>
+ const local=d.base===deviceRoot
+ return <>{device&&<OnDevice chosen={local} choose={()=>{edit({provider:'On device',base:deviceRoot,model:'nx-phone'});setStatus({type:'idle',msg:'On-device AI selected'})}}/>}
+ {(!device||window.location.hostname!=='nx.invalid')&&<article className="provider">
+  {local?<h2>Other providers</h2>:<h2><span><Plug size={19}/> AI connection</span><span className={status.type==='ok'?'green':'amber'}>{status.type==='ok'?'Verified':status.type==='error'?'Failed':'Unverified'}</span></h2>}
+  <p>{local?device?'Select another provider to switch away from on-device AI.':'Open the NX Android app to start the on-device model.':'Choose an OpenAI-compatible provider. Both modes can send AI requests.'}</p>
   <fieldset aria-busy={!!op||checking} disabled={!!op||checking}>
-   <div className="tools">{Object.entries(providers).map(([label,base])=><button key={label} aria-pressed={name===label} onClick={()=>{if(name!==label)edit({provider:label,base,model:label==='Phone AI'?'nx-phone':''})}}>{label}</button>)}</div>
-   {name==='Phone AI'&&<p>Run <code>bash termux/local-ai.sh</code> in a second Termux session on this phone. Leave the API key empty. Text only. Replies use shorter chat history and selected knowledge excerpts. Test in Simulation first.</p>}
+   <div className="tools">{Object.entries(providers).filter(([label])=>!device||label!=='Phone AI').map(([label,base])=><button key={label} aria-pressed={name===label} onClick={()=>{if(name!==label)edit({provider:label,base,model:label==='Phone AI'?'nx-phone':''})}}>{label}</button>)}</div>
+   {!local&&<>{!device&&name==='Phone AI'&&<p>Run <code>bash termux/local-ai.sh</code> in a second Termux session on this phone. Leave the API key empty. Text only. Replies use shorter chat history and selected knowledge excerpts. Test in Simulation first.</p>}
    <div className="fields">
     <div><p>API base URL</p><input aria-label="API base URL" type="url" spellCheck={false} placeholder="https://provider.example/v1" value={d.base} onChange={e=>{const base=e.target.value.trim();if(/[?#]/.test(base)||base.includes('@')){setStatus({type:'error',msg:'Remove credentials, query strings and fragments from the URL.'});return}edit({provider:'OpenAI compatible',base})}}/></div>
     <div><p>API key · {saved?'saved on this PC':'session only'}</p><input aria-label="API key" type="password" autoComplete="off" placeholder={saved?'Using saved key · type to replace':'Optional for local servers'} value={token} onChange={e=>{secret(e.target.value);list([]);edit({})}}/></div>
@@ -51,9 +54,9 @@ export function Provider({d,update,token,secret,api,saved,models,list,status,set
    </div>}
    <small>NX fetches models on startup. {manage?'Saved keys are tied to the exact API root. A typed key overrides the saved key for this session.':'Enter your key each session if required.'}</small>
    <div className="tools"><button disabled={!api||!d.base} onClick={()=>run('models')}>{op==='models'?'Loading…':'Fetch models'}</button>
-   <button className="dark" disabled={!api||!d.model.trim()||!d.base} onClick={()=>run('test')}>{op==='test'?'Testing…':'Test connection'}</button></div>
+   <button className="dark" disabled={!api||!d.model.trim()||!d.base} onClick={()=>run('test')}>{op==='test'?'Testing…':'Test connection'}</button></div></>}
   </fieldset>
-  <div className={'connection '+status.type} aria-live="polite">{op||checking?<LoaderCircle size={17}/>:status.type==='ok'?<CheckCircle2 size={17}/>:<AlertCircle size={17}/>}{status.msg}</div>
-  <small>Settings save locally. A test sends a short prompt without customer data and may use provider credits. If discovery fails, enter your model ID manually.</small>
- </article>
+  {!local&&<><div className={'connection '+status.type} aria-live="polite">{op||checking?<LoaderCircle size={17}/>:status.type==='ok'?<CheckCircle2 size={17}/>:<AlertCircle size={17}/>}{status.msg}</div>
+  <small>Settings save locally. A test sends a short prompt without customer data and may use provider credits. If discovery fails, enter your model ID manually.</small></>}
+ </article>}</>
 }
