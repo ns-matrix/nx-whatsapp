@@ -11,6 +11,11 @@ type State={state:string,active:number,selected:number,total:number,received:num
 export const device=(window as Window & {nxLocalAI?:Device}).nxLocalAI
 export const deviceRoot='nx-local://device'
 const getState=():State=>JSON.parse(device!.status())
+export function deviceStatus(){
+ if(!device)return 'Open NX Agent 1.3 on Android'
+ const s=getState()
+ return 'On-device AI · '+s.state+(s.active>=0?(s.active===0?' · 0.5B':' · 1.5B'):'')
+}
 const sleep=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms))
 function prepare(input:string){
  let data
@@ -98,6 +103,6 @@ export function OnDevice({chosen,choose}:{chosen:boolean,choose:()=>void}){
    }}>{busy?'Generating…':'Test local reply'}</button>
    {answer&&<p role="status">{answer}</p>}
   </>}
-  <small>Keep NX open while downloading or replying. Stop to free memory. Downloads stay on this device until removed.</small>
+  <small>Keep NX open during downloads and replies. Stop frees model memory. Use Settings to turn off Live delivery separately.</small>
  </article>
 }

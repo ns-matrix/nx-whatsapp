@@ -1,4 +1,4 @@
-import {device,deviceAPI,deviceRoot} from './OnDevice'
+import {device,deviceAPI,deviceRoot,deviceStatus} from './OnDevice'
 import {deleteCampaign} from './business'
 import {CampaignRow,Directory,Preview,AudiencePicker} from './CampaignTools'
 import {Catalog} from './Catalog'
@@ -551,7 +551,7 @@ export default function App(){
     {note&&<div className="feedback" role="status">{note}<button aria-label="Dismiss notification" onClick={()=>notice('')}><X size={18}/></button></div>}
     {p===0&&<>
       {(d.queue.length>0||contacts.some(c=>c.human))&&<article><h2>Needs review<button onClick={()=>go(18)}>{d.queue.length} drafts →</button></h2>{contacts.filter(c=>c.human).map(c=><button key={c.phone} onClick={()=>open(c)}>{c.name} · Human handover</button>)}</article>}
-      <div className="line providerSummary"><button onClick={()=>go(15)}>AI assistant</button><small role="status" className={aiStatus.type}>{aiStatus.msg}</small><button onClick={()=>go(1)}>{linked} linked</button></div>
+      <div className="line providerSummary"><button onClick={()=>go(15)}>AI assistant</button><small role="status" className={aiStatus.type}>{d.base===deviceRoot?deviceStatus():aiStatus.msg}</small><button onClick={()=>go(1)}>{linked} linked</button></div>
       <section className="cards">{['Sent today','Delivered','Read','Auto-replies today'].map((name,i)=>{const Icon=[Send,Check,Eye,Reply][i];return <button key={name} onClick={()=>go([16,16,16,13][i])}>
       <div>{name}<b><Icon size={18}/></b></div><strong>{[liveMessages.length,rate(3),rate(4),liveMessages.filter(m=>m.auto).length][i]}</strong><hr/><small>{['Across '+linked+' linked numbers','Confirmed delivery receipts','Confirmed read receipts',d.rules.filter(r=>r.on).length+' active rules · review required'][i]}</small></button>})}</section>
       <section className="pair">

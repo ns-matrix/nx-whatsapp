@@ -39,7 +39,7 @@ body[data-offline]::after{content:attr(data-offline);position:fixed;inset:0;z-in
 #nx .conversation .initial{display:none}
 #nx .composer .tools{flex-wrap:nowrap;overflow-x:auto}
 #nx .composer .tools>*{flex:none}
-#nx .inbox4:has(.composer :focus) .roster{display:none}
+#nx .inbox4:has(.composer textarea:focus) .roster{display:none}
 #nx .conversation .peer>.grow{overflow:hidden;white-space:nowrap}
 #nx .conversation .customer,#nx .conversation .pending{max-height:23dvh}
 #nx .emptyChat{padding:16px}
@@ -63,7 +63,7 @@ body[data-offline]::after{content:attr(data-offline);position:fixed;inset:0;z-in
  #nx .composer .peer button{margin-inline-start:auto}
  #nx .roster .scroll{max-height:none}
  #nx .roster .threadLink{width:min(60vw,13rem)}
- #nx .inbox4:has(.composer :focus) .conversation>.peer,#nx:has(.composer :focus) .rail{display:none}
+ #nx .inbox4:has(.composer textarea:focus) .conversation>.peer,#nx:has(.composer textarea:focus) .rail{display:none}
  #nx article{overflow:visible}
  #nx .line,#nx .heading,#nx form,#nx .tools:not(.composer .tools){flex-wrap:wrap}
  #nx :is(.line,.tools,.heading) button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
