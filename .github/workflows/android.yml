@@ -8,7 +8,7 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,6 +19,13 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: node test-progress.cjs
+      - uses: actions/cache@v4
+        with:
+          path: |
+            release/lib
+            release/llama-LICENSE.txt
+          key: nx-arm64-v1-${{ hashFiles('android/inference.cpp', 'android/CMakeLists.txt', 'android/native.sh') }}
+      - run: if [ ! -f release/lib/arm64-v8a/libnxphone.so ]; then bash android/native.sh; fi
       - run: bash android/build.sh
       - uses: actions/upload-artifact@v4
         with:
