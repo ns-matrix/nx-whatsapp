@@ -338,3 +338,22 @@ body,#root{margin:0!important;padding:0!important;max-width:none!important;overf
 #nx .nativeAI button{min-height:44px;white-space:normal}
 #nx .nativeAI small{display:block;margin:6px 0}
 #nx .nativeAI p{overflow-wrap:anywhere;white-space:pre-wrap}
+
+#nx .helpLaunch{background:var(--active);color:var(--accent);min-height:44px}
+#nx dialog.nxHelp{padding:0;border:0;border-radius:var(--radius);width:min(34rem,95vw);max-height:92dvh;max-width:95vw;background:var(--surface);color:var(--ink);font:400 1rem/1.5 "Segoe UI",sans-serif;text-align:left;overflow-wrap:anywhere;box-shadow:0 16px 60px #10172a30}
+#nx dialog.nxHelp[open]{display:flex;flex-direction:column}
+#nx .nxHelp::backdrop{background:#0d1a3066}
+#nx .helpTop{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px 8px 20px;border-bottom:1px solid var(--line);font-size:1.15rem}
+#nx .helpBody{overflow:auto;overscroll-behavior:contain;padding:var(--s4)}
+#nx .helpTip,#nx .nxHelp [role=status]:not(:empty){background:var(--active);padding:12px;border-radius:12px}
+#nx .nxHelp input[type=search],#nx .nxHelp progress{width:100%;margin:12px 0;accent-color:var(--accent)}
+#nx .nxHelp h3{margin:18px 0 6px;font-size:1.1rem}
+#nx .nxHelp details{border-bottom:1px solid var(--line);padding:4px 0}
+#nx .nxHelp summary{cursor:pointer;font-weight:600;padding:12px 0;color:var(--accent)}
+#nx .nxHelp blockquote{user-select:text;margin:12px 0 4px;border-left:3px solid var(--accent);background:var(--canvas);padding:12px}
+#nx .nxHelp p,#nx .nxHelp small{color:var(--muted);font-size:.9375rem;line-height:1.5}
+#nx .nxHelp small{display:block;margin-top:16px}
+#nx .nxHelp label,#nx .nxHelp button{min-height:44px;max-width:100%;white-space:normal}
+#nx .nxHelp button{display:inline-flex;background:transparent}
+#nx .nxHelp button:hover{background:var(--active)}
+#nx .nxHelp summary:focus-visible{outline:2px solid var(--focus)}

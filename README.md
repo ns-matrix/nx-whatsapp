@@ -177,3 +177,9 @@ In Automation → Flows, open a business card to create its paused template. Cho
 - GIFTS → 1 → 1 → Birthday, ₹1500, 400050, 15 January. This records the gift request. Other branches cover hampers, delivery enquiries, order references, the shop and handover.
 - A star on an answer step accepts a text reply. The template appends the answer to contact notes, moves New to Qualified and pauses automation for staff. PIN validation checks format only. Staff verify availability and order status.
 - The brochure option uses the selected number’s brochure if configured. Check that file before enabling a flow. A menu expires after 30 minutes of inactivity. HUMAN requests handover. STOP opts out. Pausing clears the menu’s pending replies and active steps.
+
+### In-app client guide
+
+Open **Guide** for a tip about the current screen, setup shortcuts and searchable examples. In **Chats → Details → Client checklist**, expand each step to track the selected contact. Clear ticks manually for a new job. Copies go to the clipboard for editing. Ticks use the existing workspace save path and do not send reminders, generate approval links, or change invoices. Use your existing review and billing tools for those actions.
+
+The six steps adapt [Business Kaka’s reel](https://www.instagram.com/reel/DhnYYdiyLxW/) for a service or retail team. Revision allowances are examples only.

@@ -28,7 +28,7 @@ export function choices(step:Step){
  if(step.options.every(o=>o.key==='*'||step.text.includes(o.key+' · ')))return step.text
  return [step.text,...step.options.filter(x=>x.key!=='*').map(o=>'• '+o.key)].join('\n')
 }
-export type Contact={menuUntil?:number,archived?:boolean,tags?:string[],followAt?:number,guide?:GuideState,pauseUntil?:number,owner?:string,readAt?:number,profile?:string,cursor?:string,name:string,phone:string,notes:string,stage:string,consent?:boolean,human?:boolean,list?:string,created?:number}
+export type Contact={clientSteps?:number[],menuUntil?:number,archived?:boolean,tags?:string[],followAt?:number,guide?:GuideState,pauseUntil?:number,owner?:string,readAt?:number,profile?:string,cursor?:string,name:string,phone:string,notes:string,stage:string,consent?:boolean,human?:boolean,list?:string,created?:number}
 export type Msg={campaignId?:string,interested?:boolean,quiet?:boolean,silent?:boolean,guided?:boolean,intro?:boolean,simulation?:boolean,attachment?:string,analysis?:string,phone:string,text:string,time:number,out:boolean,auto?:boolean,uid?:string,live?:boolean,receipt?:number,sender?:string}
 export type Job={selected?:string[],targetTags?:string[],planned?:number,legacy?:boolean,excluded?:string[],simulation?:boolean,file?:Attachment,name:string,text:string,when:string,group:string,paused:boolean,id?:string,repeat?:string,photo?:string,queued?:boolean}
 export type Item={account?:string,file?:Attachment,id:string,name:string,price:number,photo:string}
