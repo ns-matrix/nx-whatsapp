@@ -317,3 +317,15 @@ body,#root{margin:0!important;padding:0!important;max-width:none!important;overf
 #nx .knowledge textarea{min-height:9rem;scroll-margin-bottom:5rem}
 #nx .kbSave button{min-height:44px;white-space:normal;max-width:100%}
 #nx .kbSave small{overflow-wrap:anywhere}
+
+#nx .flowTemplates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:12px;margin:14px 0 24px}
+#nx .flowTemplates button{display:grid;text-align:left;justify-content:stretch;padding:15px;white-space:normal;border:1px solid #cedced;border-radius:14px;background:var(--surface)}
+#nx .flowTemplates button[aria-pressed=true]{background:#eef6ff;border-color:var(--accent)}
+#nx .flowTemplates span{font-weight:400;color:var(--muted)}
+#nx .flowStudio .tools,#nx .flowStudio label{flex-wrap:wrap}
+#nx .flowStudio :is(select,fieldset,label,input){min-width:0;max-width:100%}
+#nx .flowInfo{padding:12px 0;overflow-wrap:anywhere}
+#nx .studio .node strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:pre-line;overflow:hidden}
+#nx .studio .node{max-height:162px;overflow:hidden}
+#nx .studio .inspector{margin:0;border:0;padding:14px}
+#nx .studio textarea{min-height:160px}

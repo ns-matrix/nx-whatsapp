@@ -1,6 +1,7 @@
+import {assignedMenu} from '../../electron/menus.mjs'
 import {catalog,matchProduct,productReply} from '../../electron/catalog.mjs'
-export type Step={id:string,x:number,y:number,text:string,options:{key:string,to:string}[],handover?:boolean}
-export type Script={id:string,name:string,trigger:string,enabled:boolean,steps:Step[]}
+export type Step={capture?:string,pin?:boolean,brochure?:boolean,id:string,x:number,y:number,text:string,options:{key:string,to:string}[],handover?:boolean}
+export type Script={numberId?:string,template?:string,id:string,name:string,trigger:string,enabled:boolean,steps:Step[]}
 export type Profile={id:string,name:string,instructions:string,model:string}
 export type Attachment={name:string,type:string,data:string}
 export type WebPage={url:string,text:string}
@@ -19,19 +20,21 @@ export const profile=(d:DB,c:Contact)=>d.profiles?.find(x=>x.id===(c.profile||ac
 export function nextStep(flow:Script,step:string|undefined,input:string){
  const current=flow.steps.find(s=>s.id===step)
  if(!current)return flow.steps[0]
+ if(current.pin&&!/^[1-9]\d{5}$/.test(input.trim()))return current
  const option=current.options.find(o=>o.key.trim().toLowerCase()===input.trim().toLowerCase())||current.options.find(o=>o.key==='*')
  return flow.steps.find(s=>s.id===option?.to)||current
 }
 export function choices(step:Step){
+ if(step.options.every(o=>o.key==='*'||step.text.includes(o.key+' · ')))return step.text
  return [step.text,...step.options.filter(x=>x.key!=='*').map(o=>'• '+o.key)].join('\n')
 }
-export type Contact={archived?:boolean,tags?:string[],followAt?:number,guide?:GuideState,pauseUntil?:number,owner?:string,readAt?:number,profile?:string,cursor?:string,name:string,phone:string,notes:string,stage:string,consent?:boolean,human?:boolean,list?:string,created?:number}
+export type Contact={menuUntil?:number,archived?:boolean,tags?:string[],followAt?:number,guide?:GuideState,pauseUntil?:number,owner?:string,readAt?:number,profile?:string,cursor?:string,name:string,phone:string,notes:string,stage:string,consent?:boolean,human?:boolean,list?:string,created?:number}
 export type Msg={campaignId?:string,interested?:boolean,quiet?:boolean,silent?:boolean,guided?:boolean,intro?:boolean,simulation?:boolean,attachment?:string,analysis?:string,phone:string,text:string,time:number,out:boolean,auto?:boolean,uid?:string,live?:boolean,receipt?:number,sender?:string}
 export type Job={selected?:string[],targetTags?:string[],planned?:number,legacy?:boolean,excluded?:string[],simulation?:boolean,file?:Attachment,name:string,text:string,when:string,group:string,paused:boolean,id?:string,repeat?:string,photo?:string,queued?:boolean}
 export type Item={account?:string,file?:Attachment,id:string,name:string,price:number,photo:string}
 export type Ticket={id:string,kind:string,phone:string,title:string,amount:number,when:string,state:string,time:number}
 export type Card={id:string,channel:string,title:string,body:string,when:string,done:boolean}
-export type Task={problem?:string,after?:string,productId?:string,guided?:boolean,simulation?:boolean,ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
+export type Task={menuId?:string,problem?:string,after?:string,productId?:string,guided?:boolean,simulation?:boolean,ticket?:string,replyTo?:string,file?:Attachment,id:string,phone:string,text:string,due:number,source:string,photo?:string,job?:string}
 export type Flow={word:string,reply:string,stage:string,hand:boolean,on:boolean}
 export type DB=Features & {voiceModel?:string,mcp?:boolean,sender?:string,numbers:Account[],contacts:Contact[],messages:Msg[],jobs:Job[],rules:{word:string,reply:string,on:boolean}[],base:string,model:string,
   accepted:boolean,info:string,agent:string,limit:number,start:number,end:number,delay:number,products:Item[],tickets:Ticket[],cards:Card[],queue:Task[],blocked:string[],flows:Flow[],audit:string[],autoAI:boolean}
@@ -75,17 +78,31 @@ export function receive(d:DB,c:Contact,text:string,uid?:string,attachment?:strin
  // Dedicated businesses must never send the workspace's shared rules or catalog.
  const account=accountOf(d,phone)
  const item=matchProduct(catalog(d.products,account),text)
- if(separate(account)){
-   if(item)next.queue.push({...makeTask(phone,'','Product',time+Math.max(5,d.delay)*1000),...productReply(item),productId:item.id,replyTo:uid})
+ const assigned=assignedMenu(d,account,c,text,time)
+ if(!assigned&&separate(account)){
+   if(item)next.queue.push({...makeTask(phone,'','Product',time+Math.max(5,d.delay)*1000),...productReply(item),replyTo:uid})
    return next
  }
- const menu=d.scripts?.find(x=>x.enabled&&x.trigger.trim().toLowerCase()===word)||
-    d.scripts?.find(x=>x.enabled&&x.steps.some(s=>s.id===c.cursor))
+ const shared=d.scripts?.filter(x=>x.enabled&&x.numberId===undefined&&!x.template)
+ const menu=assigned||shared?.find(x=>x.trigger.trim().toLowerCase()===word)||
+    shared?.find(x=>x.steps.some(s=>s.id===c.cursor))
  if(menu){
-   const step=nextStep(menu,menu.trigger.trim().toLowerCase()===word?undefined:c.cursor,text)
+   const cursor=menu.trigger.trim().toLowerCase()===word?undefined:c.cursor
+   const prior=menu.steps.find(s=>s.id===cursor)
+   const step=nextStep(menu,cursor,text)
    if(step){
-     next.contacts=next.contacts.map(x=>x.phone===phone?{...x,human:!!step.handover,cursor:step.options.length&&!step.handover?step.id:undefined}:x)
-     if(!step.handover)next.queue.push({...makeTask(phone,personalize(choices(step),c),'Flow',time+Math.max(5,d.delay)*1000),replyTo:uid})
+     const more=step.options.length&&!step.handover
+     const capture=prior?.capture&&step!==prior&&!attachment?prior.capture:''
+     if(attachment&&prior?.capture)return {...next,queue:d.queue}
+     next.contacts=next.contacts.map(x=>x.phone===phone?{...x,human:!!step.handover,
+       cursor:more?step.id:undefined,menuUntil:assigned&&more?time+30*60000:undefined,
+       notes:capture?[x.notes,menu.name+' · '+capture+' — '+text.trim().slice(0,600)].filter(Boolean).join('\n'):x.notes,
+       stage:capture&&x.stage==='New'?'Qualified':x.stage}:x)
+     if(!step.handover){
+       const file=assigned&&step.brochure?account?.brochure:undefined
+       const prefix=prior?.pin&&step===prior?'Please enter a valid six-digit PIN.\n':''
+       next.queue.push({...makeTask(phone,prefix+personalize(choices(step),c),'Flow',time+Math.max(5,d.delay)*1000),replyTo:uid,menuId:assigned?.id,file})
+     }
      return next
    }
  }
@@ -193,7 +210,7 @@ export function withoutNumber(d:DB,id:string,nextId:string):DB{
  if(!left.length)left.push(newAccount(nextId,'Number 1'))
  const owns=(s:string)=>s.startsWith(id+'/')
  const defaultRemoved=(d.sender||d.numbers[0]?.id)===id
- return {...d,numbers:left,sender:defaultRemoved?left[0].id:d.sender,
+ return {...d,scripts:d.scripts?.map(m=>m.numberId===id?{...m,numberId:'',enabled:false}:m),numbers:left,sender:defaultRemoved?left[0].id:d.sender,
   queue:d.queue.filter(t=>!owns(t.phone)&&!(defaultRemoved&&!t.phone.includes('/'))),
   jobs:defaultRemoved?d.jobs.map(j=>({...j,paused:true})):d.jobs,
   contacts:d.contacts.map(c=>owns(c.phone)?{...c,human:true,consent:false}:c)}

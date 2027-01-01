@@ -168,3 +168,12 @@ Tap Connect Termux in NX Agent and paste the complete private local URL printed 
 ### Campaign audiences
 
 Choose All eligible contacts, Selected contacts, By label, a pipeline stage or an imported list. Select matching adds all current search results. Selecting multiple labels includes anyone matching at least one. Check Preview before scheduling. Exclude affects only this campaign. Delete campaign cancels its pending messages and repeats. Contacts → Delete removes the directory record and queued drafts in both modes, retaining history and opt-outs. Archive is reversible.
+
+### Karma Fire and G-store menus
+
+In Automation → Flows, open a business card to create its paused template. Choose the matching number and try the test conversation before enabling it. Preview buttons simulate text replies. On WhatsApp the customer types a digit. Live sending still requires consent, an active number and the usual permissions. Existing private knowledge can stay enabled.
+
+- KARMA → 1 → 3 → Andheri, office, 500 sq ft. This records a sprinkler enquiry. The other branches cover maintenance, site visits, brochures and handover.
+- GIFTS → 1 → 1 → Birthday, ₹1500, 400050, 15 January. This records the gift request. Other branches cover hampers, delivery enquiries, order references, the shop and handover.
+- A star on an answer step accepts a text reply. The template appends the answer to contact notes, moves New to Qualified and pauses automation for staff. PIN validation checks format only. Staff verify availability and order status.
+- The brochure option uses the selected number’s brochure if configured. Check that file before enabling a flow. A menu expires after 30 minutes of inactivity. HUMAN requests handover. STOP opts out. Pausing clears the menu’s pending replies and active steps.

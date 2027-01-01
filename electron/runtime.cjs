@@ -1,3 +1,4 @@
+const {assignedMenu}=require('./menus.mjs')
 const {catalog,productReply}=require('./catalog.mjs')
 const path=require('node:path')
 module.exports=function runtime({directory,notify,confirm,loadWA=()=>import('baileys'),load=require}){
@@ -76,7 +77,7 @@ async function connect(id){
           const stop=/^(?:(?:please )?(?:stop(?: messages| messaging me| sending messages| updates)?|unsubscribe|opt out|cancel subscription|बंद)(?: please)?|human|agent|representative|speak to a manager|talk to an agent)[.!\s]*$/i.test(body.trim())
           const bot=/your request to stop receiving|reply start (?:if|to)|i[’']m the ai assistant for|automated (?:message|response)|do not reply to this message/i.test(body)
           if(!stop&&!bot&&!c?.human&&!(c?.pauseUntil>Date.now())&&!db.blocked.includes(jid.replace('@s.whatsapp.net',''))){
-            if(permits.guiding()&&n?.guided&&!n.aiOff&&!n.reviewOnly&&c?.consent!==false){
+            if(!assignedMenu(db,n,c,body)&&permits.guiding()&&n?.guided&&!n.aiOff&&!n.reviewOnly&&c?.consent!==false){
               plan=require('./guide.cjs')(n,c,body,m.pushName,Date.now(),catalog(db.products||[],n))
               if(!plan.text&&!plan.ai){
                 notify({id,jid,body,name:m.pushName||jid.split('@')[0],uid,attachment,plan:{...plan,quiet:true}})
@@ -192,6 +193,12 @@ handler('nx:send',async (taskId,cloud,automatic=false)=>{
    if(task.source!=='Manual'||task.job){
      if(c.human)throw Error('Human handover is active. Reply manually or resume rules in Chats.')
      if(c.pauseUntil>Date.now())throw Error('Automation paused. Choose Resume AI in Chats when ready.')
+   }
+   if(task.menuId){
+     const menu=db.scripts?.find(m=>m.id===task.menuId&&m.enabled)
+     const owner=task.phone.includes('/')?task.phone.split('/')[0]:db.sender||db.numbers[0]?.id
+     if(!menu||!owner||menu.numberId!==owner)throw Error('This menu is paused or assigned to another number.')
+     if(task.file&&JSON.stringify(task.file)!==JSON.stringify(db.numbers.find(n=>n.id===owner)?.brochure))throw Error('Brochure changed. Cancel this draft.')
    }
    if(task.source==='Guide'&&!automatic)throw Error('Start Live auto-reply and wait for a new incoming message.')
    if(automatic&&(cloud||!permits.check(db,task)))throw Error('Automatic permission expired or draft no longer eligible')
